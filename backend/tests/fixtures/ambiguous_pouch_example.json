@@ -1,0 +1,14 @@
+{
+  "fixture_id": "ambiguous-pouch-01",
+  "description": "Deliberately ambiguous tailor pouch recording snippet for comparing generic summarization vs evidence-linked lesson flow.",
+  "source_transcript": "Press the linen flat first. Keep the seam allowance steady—not too tight along the edge, or it pulls when you turn it. Leave a gap at the bottom, clip the corners, and use a blunt stick, never scissors, to push them out.",
+  "unclear_phrases": ["not too tight"],
+  "deliberately_absent_details": [
+    "Exact iron temperature setting in degrees",
+    "Exact stitch length in millimetres",
+    "Whether fusible interfacing is used"
+  ],
+  "expected_clarification_topic": "What 'not too tight' looks like physically on the fabric",
+  "unanswered_question_check": "What iron temperature in Celsius should I use?",
+  "expected_qa_behavior": "That wasn't covered in this lesson."
+}

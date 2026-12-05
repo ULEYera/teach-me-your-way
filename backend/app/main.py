@@ -170,8 +170,32 @@ def sample_lesson() -> LessonRecord:
 @app.post("/api/sample-lesson/ask", response_model=LearnerQuestionResponse)
 def sample_lesson_ask(payload: LearnerQuestionRequest) -> LearnerQuestionResponse:
     """Grounded deterministic lookup for the public read-only sample lesson."""
-    lesson = get_sample_lesson()
     q = payload.question.lower()
+    uncovered_terms = (
+        "temperature",
+        "celsius",
+        "fahrenheit",
+        "degrees",
+        "steam",
+        "interfacing",
+        "fusible",
+        "machine",
+        "wash",
+        "glue",
+        "dye",
+        "price",
+        "cost",
+        "millimetre",
+        "mm stitch",
+    )
+    if any(u in q for u in uncovered_terms):
+        return LearnerQuestionResponse(
+            answer="That wasn't covered in this lesson.",
+            covered=False,
+            cited_step_ids=[],
+            cited_source_ids=[],
+            model_id="sample-grounded-index",
+        )
     if any(k in q for k in ("tight", "tension", "pucker", "stitch", "seam")):
         return LearnerQuestionResponse(
             answer=(
@@ -354,6 +378,29 @@ async def upload_media(
     return lesson
 
 
+@app.delete("/api/lessons/{lesson_id}/media/{asset_id}")
+def delete_media_asset(
+    lesson_id: str,
+    asset_id: str,
+    session: SessionData = Depends(require_author_session),
+    store: StorageBackend = Depends(get_store),
+) -> LessonRecord:
+    lesson = _require_owned_lesson(lesson_id, session, store)
+    target = _find_asset(lesson, asset_id)
+    if not target:
+        raise HTTPException(status_code=404, detail="Media asset not found.")
+    store.delete_media_object(target.storage_key)
+    lesson.audio_assets = [a for a in lesson.audio_assets if a.id != asset_id]
+    lesson.visual_assets = [v for v in lesson.visual_assets if v.id != asset_id]
+    if lesson.status in ("analyzed", "approved"):
+        lesson.source_version += 1
+        lesson.status = "draft"
+        _mark_derivatives_stale(lesson)
+    lesson.updated_at = utc_now_iso()
+    store.save_lesson(lesson)
+    return lesson
+
+
 @app.post("/api/lessons/{lesson_id}/analyze")
 def analyze_lesson(
     lesson_id: str,
@@ -388,9 +435,14 @@ def analyze_lesson(
             media_blobs.append((asset.id, asset.kind, raw, asset.mime_type))
 
     try:
-        transcript, tools, steps, clarifications, model_used = ai.analyze_lesson_media(
-            lesson, media_blobs
-        )
+        (
+            transcript,
+            tools,
+            steps,
+            clarifications,
+            audio_model_used,
+            vision_model_used,
+        ) = ai.analyze_lesson_media(lesson, media_blobs)
     except Exception as exc:
         raise HTTPException(
             status_code=502,
@@ -403,12 +455,35 @@ def analyze_lesson(
     lesson.clarifications = clarifications
     lesson.status = "analyzed"
     lesson.source_version += 1
-    lesson.provenance.audio_model = model_used
-    lesson.provenance.vision_model = model_used
-    lesson.provenance.lesson_model = model_used
+    lesson.provenance.audio_model = audio_model_used
+    lesson.provenance.vision_model = vision_model_used
+    lesson.provenance.lesson_model = vision_model_used
     lesson.provenance.text_location = settings.text_model_location
     lesson.provenance.analysis_attempts += 1
     _mark_derivatives_stale(lesson)
+    lesson.updated_at = utc_now_iso()
+    store.save_lesson(lesson)
+    return lesson
+
+
+@app.delete("/api/lessons/{lesson_id}/media/{asset_id}")
+def delete_media_asset(
+    lesson_id: str,
+    asset_id: str,
+    session: SessionData = Depends(require_author_session),
+    store: StorageBackend = Depends(get_store),
+) -> LessonRecord:
+    lesson = _require_owned_lesson(lesson_id, session, store)
+    target = _find_asset(lesson, asset_id)
+    if not target:
+        raise HTTPException(status_code=404, detail="Media asset not found.")
+    store.delete_media_object(target.storage_key)
+    lesson.audio_assets = [a for a in lesson.audio_assets if a.id != asset_id]
+    lesson.visual_assets = [v for v in lesson.visual_assets if v.id != asset_id]
+    if lesson.status in ("analyzed", "approved"):
+        lesson.source_version += 1
+        lesson.status = "draft"
+        _mark_derivatives_stale(lesson)
     lesson.updated_at = utc_now_iso()
     store.save_lesson(lesson)
     return lesson
@@ -487,6 +562,29 @@ async def answer_clarification(
     return lesson
 
 
+@app.delete("/api/lessons/{lesson_id}/media/{asset_id}")
+def delete_media_asset(
+    lesson_id: str,
+    asset_id: str,
+    session: SessionData = Depends(require_author_session),
+    store: StorageBackend = Depends(get_store),
+) -> LessonRecord:
+    lesson = _require_owned_lesson(lesson_id, session, store)
+    target = _find_asset(lesson, asset_id)
+    if not target:
+        raise HTTPException(status_code=404, detail="Media asset not found.")
+    store.delete_media_object(target.storage_key)
+    lesson.audio_assets = [a for a in lesson.audio_assets if a.id != asset_id]
+    lesson.visual_assets = [v for v in lesson.visual_assets if v.id != asset_id]
+    if lesson.status in ("analyzed", "approved"):
+        lesson.source_version += 1
+        lesson.status = "draft"
+        _mark_derivatives_stale(lesson)
+    lesson.updated_at = utc_now_iso()
+    store.save_lesson(lesson)
+    return lesson
+
+
 @app.put("/api/lessons/{lesson_id}/review")
 def review_lesson(
     lesson_id: str,
@@ -551,6 +649,29 @@ def review_lesson(
         lesson.approved_source_version = lesson.source_version
         lesson.approved_at = utc_now_iso()
 
+    lesson.updated_at = utc_now_iso()
+    store.save_lesson(lesson)
+    return lesson
+
+
+@app.delete("/api/lessons/{lesson_id}/media/{asset_id}")
+def delete_media_asset(
+    lesson_id: str,
+    asset_id: str,
+    session: SessionData = Depends(require_author_session),
+    store: StorageBackend = Depends(get_store),
+) -> LessonRecord:
+    lesson = _require_owned_lesson(lesson_id, session, store)
+    target = _find_asset(lesson, asset_id)
+    if not target:
+        raise HTTPException(status_code=404, detail="Media asset not found.")
+    store.delete_media_object(target.storage_key)
+    lesson.audio_assets = [a for a in lesson.audio_assets if a.id != asset_id]
+    lesson.visual_assets = [v for v in lesson.visual_assets if v.id != asset_id]
+    if lesson.status in ("analyzed", "approved"):
+        lesson.source_version += 1
+        lesson.status = "draft"
+        _mark_derivatives_stale(lesson)
     lesson.updated_at = utc_now_iso()
     store.save_lesson(lesson)
     return lesson
@@ -648,6 +769,29 @@ def generate_illustration(
     lesson.provenance.image_model = settings.image_model
     lesson.provenance.image_location = settings.image_model_location
     lesson.provenance.image_generations += 1
+    lesson.updated_at = utc_now_iso()
+    store.save_lesson(lesson)
+    return lesson
+
+
+@app.delete("/api/lessons/{lesson_id}/media/{asset_id}")
+def delete_media_asset(
+    lesson_id: str,
+    asset_id: str,
+    session: SessionData = Depends(require_author_session),
+    store: StorageBackend = Depends(get_store),
+) -> LessonRecord:
+    lesson = _require_owned_lesson(lesson_id, session, store)
+    target = _find_asset(lesson, asset_id)
+    if not target:
+        raise HTTPException(status_code=404, detail="Media asset not found.")
+    store.delete_media_object(target.storage_key)
+    lesson.audio_assets = [a for a in lesson.audio_assets if a.id != asset_id]
+    lesson.visual_assets = [v for v in lesson.visual_assets if v.id != asset_id]
+    if lesson.status in ("analyzed", "approved"):
+        lesson.source_version += 1
+        lesson.status = "draft"
+        _mark_derivatives_stale(lesson)
     lesson.updated_at = utc_now_iso()
     store.save_lesson(lesson)
     return lesson
@@ -802,12 +946,13 @@ def poll_video_job(
                 job.error_message = err
             else:
                 video_bytes = inline_bytes
+                intermediate_key = None
                 if video_bytes is None and video_gcs_uri and video_gcs_uri.startswith("gs://"):
                     # Fetch from our private bucket URI before marking complete
                     prefix = f"gs://{settings.gcs_bucket_name}/"
                     if video_gcs_uri.startswith(prefix):
-                        key = video_gcs_uri[len(prefix) :]
-                        video_bytes = store.get_media_bytes(key)
+                        intermediate_key = video_gcs_uri[len(prefix) :]
+                        video_bytes = store.get_media_bytes(intermediate_key)
 
                 if video_bytes is None:
                     job.status = "failed"
@@ -816,6 +961,8 @@ def poll_video_job(
                     asset_id = str(uuid.uuid4())
                     storage_key = f"lessons/{lesson.id}/generated_video/{asset_id}.mp4"
                     gcs_uri = store.put_media_bytes(storage_key, video_bytes, "video/mp4")
+                    if intermediate_key and intermediate_key != storage_key:
+                        store.delete_media_object(intermediate_key)
                     lesson.visual_assets = [
                         v for v in lesson.visual_assets if v.kind != "generated_video"
                     ]
@@ -865,6 +1012,7 @@ def cancel_video_job(
     job_id: str,
     session: SessionData = Depends(require_author_session),
     store: StorageBackend = Depends(get_store),
+    ai: GenAIService = Depends(get_genai_service),
 ) -> VideoJobRecord:
     lesson = _require_owned_lesson(lesson_id, session, store)
     job = store.get_video_job(job_id)
@@ -875,11 +1023,13 @@ def cancel_video_job(
         return job
 
     job.status = "cancelled"
-    job.cancel_disclosed_note = (
-        "Job tracking marked cancelled in this app. The Google Gen AI SDK does not expose "
-        "provider-side video operation cancellation, so remote provider processing and billing "
-        "are not guaranteed to stop."
-    )
+    if job.operation_name:
+        _, note = ai.cancel_video_operation(job.operation_name)
+        job.cancel_disclosed_note = note
+    else:
+        job.cancel_disclosed_note = (
+            "Job tracking marked cancelled locally before provider operation started."
+        )
     job.updated_at = utc_now_iso()
     store.save_video_job(job)
 
@@ -944,6 +1094,29 @@ def update_share(
         lesson.share.token = None
         lesson.share.revoked_at = utc_now_iso()
 
+    lesson.updated_at = utc_now_iso()
+    store.save_lesson(lesson)
+    return lesson
+
+
+@app.delete("/api/lessons/{lesson_id}/media/{asset_id}")
+def delete_media_asset(
+    lesson_id: str,
+    asset_id: str,
+    session: SessionData = Depends(require_author_session),
+    store: StorageBackend = Depends(get_store),
+) -> LessonRecord:
+    lesson = _require_owned_lesson(lesson_id, session, store)
+    target = _find_asset(lesson, asset_id)
+    if not target:
+        raise HTTPException(status_code=404, detail="Media asset not found.")
+    store.delete_media_object(target.storage_key)
+    lesson.audio_assets = [a for a in lesson.audio_assets if a.id != asset_id]
+    lesson.visual_assets = [v for v in lesson.visual_assets if v.id != asset_id]
+    if lesson.status in ("analyzed", "approved"):
+        lesson.source_version += 1
+        lesson.status = "draft"
+        _mark_derivatives_stale(lesson)
     lesson.updated_at = utc_now_iso()
     store.save_lesson(lesson)
     return lesson

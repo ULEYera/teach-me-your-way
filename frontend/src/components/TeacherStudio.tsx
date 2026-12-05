@@ -18,6 +18,7 @@ import {
   Video,
 } from "lucide-react";
 import { api } from "../api";
+import { VideoCaptureControl } from "./VideoCaptureControl";
 import {
   ClarificationItem,
   HealthInfo,
@@ -326,6 +327,49 @@ export function TeacherStudio({
       onAnnounce(`Uploaded ${kind} file.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : `Failed to upload ${kind}.`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCapturedVideo = async (
+    blob: Blob,
+    filename: string,
+    durationSec?: number
+  ) => {
+    if (!activeLesson) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const updated = await api.uploadMedia(
+        activeLesson.id,
+        "video",
+        blob,
+        filename,
+        durationSec
+      );
+      setActiveLesson(updated);
+      setNotice(`Recorded demo video saved (${filename}).`);
+      onAnnounce("Screen and audio video uploaded.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to upload video recording.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteAsset = async (assetId: string) => {
+    if (!activeLesson) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await api.deleteMedia(activeLesson.id, assetId);
+      setActiveLesson(updated);
+      setNotice("Media file removed.");
+      onAnnounce("Media file removed.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not remove media file.");
     } finally {
       setBusy(false);
     }
@@ -752,12 +796,41 @@ export function TeacherStudio({
                   <p className="field-hint">
                     Attached audio files: {activeLesson.audio_assets.length}
                   </p>
+                  {activeLesson.audio_assets.length > 0 && (
+                    <ul style={{ listStyle: "none", padding: 0, margin: "8px 0 0" }}>
+                      {activeLesson.audio_assets.map((a) => (
+                        <li
+                          key={a.id}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: 8,
+                            marginBottom: 6,
+                          }}
+                        >
+                          <span style={{ fontSize: "0.85rem", wordBreak: "break-all" }}>
+                            {a.filename}
+                          </span>
+                          <button
+                            type="button"
+                            className="btn btn-danger"
+                            disabled={busy}
+                            aria-label={`Remove ${a.filename}`}
+                            onClick={() => void handleDeleteAsset(a.id)}
+                          >
+                            <Trash2 size={14} aria-hidden="true" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
 
                 <div className="card-subtle">
                   <h3 style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     <Upload size={18} aria-hidden="true" />
-                    Photos &amp; Optional Short Clip
+                    Photos &amp; Screen/Video Capture
                   </h3>
                   <div className="field-group">
                     <label htmlFor="photo-upload" className="field-label">
@@ -773,21 +846,45 @@ export function TeacherStudio({
                     />
                   </div>
 
-                  <div className="field-group" style={{ marginBottom: 0 }}>
-                    <label htmlFor="video-upload" className="field-label">
-                      Optional short demonstration clip
-                    </label>
-                    <input
-                      id="video-upload"
-                      type="file"
-                      accept="video/*"
-                      disabled={busy}
-                      onChange={(e) => void handleFileUpload("video", e.target.files)}
-                    />
-                  </div>
+                  <VideoCaptureControl
+                    maxDurationSec={health?.limits.max_video_duration_sec ?? 45}
+                    maxBytes={health?.limits.max_video_bytes ?? 26214400}
+                    disabled={busy}
+                    onCaptured={handleCapturedVideo}
+                  />
+
                   <p className="field-hint">
                     Attached visual files: {activeLesson.visual_assets.length}
                   </p>
+                  {activeLesson.visual_assets.length > 0 && (
+                    <ul style={{ listStyle: "none", padding: 0, margin: "8px 0 0" }}>
+                      {activeLesson.visual_assets.map((v) => (
+                        <li
+                          key={v.id}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: 8,
+                            marginBottom: 6,
+                          }}
+                        >
+                          <span style={{ fontSize: "0.85rem", wordBreak: "break-all" }}>
+                            {v.filename} ({v.kind})
+                          </span>
+                          <button
+                            type="button"
+                            className="btn btn-danger"
+                            disabled={busy}
+                            aria-label={`Remove ${v.filename}`}
+                            onClick={() => void handleDeleteAsset(v.id)}
+                          >
+                            <Trash2 size={14} aria-hidden="true" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               </div>
 
