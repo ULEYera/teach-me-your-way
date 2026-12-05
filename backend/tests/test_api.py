@@ -401,3 +401,39 @@ def test_parse_offset_sec_static_helper():
     svc = GenAIService(Settings())
     assert svc._parse_offset_sec("12.400s") == 12.4
     assert svc._parse_offset_sec(None) is None
+
+
+def test_video_clip_endpoint_ownership_and_validation(test_env):
+    owner = TestClient(main_module.app)
+    other = TestClient(main_module.app)
+
+    created = owner.post(
+        "/api/lessons",
+        json={
+            "teacher_name": "Tailor",
+            "learner_name": "Apprentice",
+            "skill_title": "Screen Demo",
+            "consent_given": True,
+        },
+    ).json()
+    lid = created["id"]
+
+    mp4_bytes = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom"
+    up_vid = owner.post(
+        f"/api/lessons/{lid}/media",
+        data={"kind": "video", "duration_sec": "10.0"},
+        files={"file": ("demo.mp4", mp4_bytes, "video/mp4")},
+    )
+    assert up_vid.status_code == 200
+    vid_id = up_vid.json()["visual_assets"][0]["id"]
+
+    # Cross-owner blocked
+    assert other.get(f"/api/lessons/{lid}/media/{vid_id}/clip?start=1&end=4").status_code == 403
+
+    # Invalid range rejected
+    assert owner.get(f"/api/lessons/{lid}/media/{vid_id}/clip?start=5&end=2").status_code == 400
+
+    # Valid range returns clip bytes + X-Clip-Mode header
+    res = owner.get(f"/api/lessons/{lid}/media/{vid_id}/clip?start=1&end=4")
+    assert res.status_code == 200
+    assert res.headers.get("X-Clip-Mode") in ("server-cut", "full-fallback")

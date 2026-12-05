@@ -44,6 +44,7 @@ from .schemas import (
     VideoJobSummary,
 )
 from .storage import StorageBackend, get_storage, utc_now_iso
+from .video_clip import cut_video_clip
 
 app = FastAPI(title="Teach Me Your Way API", version="0.1.0")
 
@@ -1163,6 +1164,39 @@ def get_private_media(
     )
 
 
+@app.get("/api/lessons/{lesson_id}/media/{asset_id}/clip")
+def get_private_media_clip(
+    lesson_id: str,
+    asset_id: str,
+    start: Optional[float] = None,
+    end: Optional[float] = None,
+    session: SessionData = Depends(require_author_session),
+    store: StorageBackend = Depends(get_store),
+) -> Response:
+    lesson = _require_owned_lesson(lesson_id, session, store)
+    asset = _find_asset(lesson, asset_id)
+    if not asset:
+        raise HTTPException(status_code=404, detail="Media asset not found.")
+    data = store.get_media_bytes(asset.storage_key)
+    if data is None:
+        raise HTTPException(status_code=404, detail="Stored media bytes not found.")
+    try:
+        clip_bytes, clip_mime, clip_mode = cut_video_clip(
+            asset.id, data, asset.mime_type, start, end
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return Response(
+        content=clip_bytes,
+        media_type=clip_mime,
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Robots-Tag": "noindex, nofollow",
+            "X-Clip-Mode": clip_mode,
+        },
+    )
+
+
 @app.delete("/api/lessons/{lesson_id}")
 def delete_lesson(
     lesson_id: str,
@@ -1237,6 +1271,40 @@ def get_shared_media(
         headers={
             "Cache-Control": "private, no-store",
             "X-Robots-Tag": "noindex, nofollow",
+        },
+    )
+
+
+@app.get("/api/shared/{share_token}/media/{asset_id}/clip")
+def get_shared_media_clip(
+    share_token: str,
+    asset_id: str,
+    start: Optional[float] = None,
+    end: Optional[float] = None,
+    store: StorageBackend = Depends(get_store),
+) -> Response:
+    lesson = store.find_lesson_by_share_token(share_token)
+    if not lesson:
+        raise HTTPException(status_code=404, detail="Shared lesson not found or revoked.")
+    asset = _find_asset(lesson, asset_id)
+    if not asset:
+        raise HTTPException(status_code=404, detail="Media asset not found.")
+    data = store.get_media_bytes(asset.storage_key)
+    if data is None:
+        raise HTTPException(status_code=404, detail="Stored media bytes not found.")
+    try:
+        clip_bytes, clip_mime, clip_mode = cut_video_clip(
+            asset.id, data, asset.mime_type, start, end
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return Response(
+        content=clip_bytes,
+        media_type=clip_mime,
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Robots-Tag": "noindex, nofollow",
+            "X-Clip-Mode": clip_mode,
         },
     )
 
