@@ -58,6 +58,8 @@ export interface LessonStep {
   origin: OriginType;
   source_ids: string[];
   video_clip_url?: string | null;
+  video_zoom?: number | null;
+  video_muted?: boolean | null;
 }
 
 export interface ClarificationItem {

@@ -43,12 +43,30 @@ export function LearnerView({
 }: LearnerViewProps) {
   const [showTranscript, setShowTranscript] = useState(false);
   const [snippetNonce, setSnippetNonce] = useState(0);
+  const [completedStepIds, setCompletedStepIds] = useState<string[]>([]);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const stepVideoRef = useRef<HTMLVideoElement | null>(null);
   const stepSectionRef = useRef<HTMLElement | null>(null);
 
   const steps = [...lesson.steps].sort((a, b) => a.order - b.order);
   const currentStep = steps[stepIdx] ?? null;
+  const nextStep = steps[stepIdx + 1] ?? null;
+  const isCurrentDone = currentStep ? completedStepIds.includes(currentStep.id) : false;
+
+  const markStepDoneAndAdvance = () => {
+    if (!currentStep) return;
+    setCompletedStepIds((prev) =>
+      prev.includes(currentStep.id) ? prev : [...prev, currentStep.id]
+    );
+    if (nextStep) {
+      const nextIdx = stepIdx + 1;
+      onSelectStep(nextIdx);
+      onAnnounce(`Step ${currentStep.order} complete. Now on Step ${nextStep.order}: ${nextStep.title}`);
+      stepSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else {
+      onAnnounce(`All ${steps.length} steps completed!`);
+    }
+  };
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -472,6 +490,8 @@ export function LearnerView({
                         src={src}
                         startSec={currentStep.start_sec}
                         endSec={currentStep.end_sec}
+                        zoom={currentStep.video_zoom}
+                        mutedByDefault={Boolean(currentStep.video_muted)}
                         label={asset.caption || asset.filename}
                       />
                     </figure>
@@ -491,7 +511,7 @@ export function LearnerView({
               </div>
             )}
 
-            {/* Step Navigation */}
+            {/* Step Navigation with Handholding "Done -> Next" Flow */}
             <nav className="step-nav-bar no-print" aria-label="Step navigation">
               <button
                 type="button"
@@ -510,17 +530,25 @@ export function LearnerView({
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={stepIdx >= steps.length - 1}
-                onClick={() => {
-                  const next = Math.min(steps.length - 1, stepIdx + 1);
-                  onSelectStep(next);
-                  onAnnounce(`Step ${next + 1} of ${steps.length}: ${steps[next]?.title ?? ""}`);
-                }}
+                onClick={markStepDoneAndAdvance}
               >
-                Next step
-                <ArrowRight size={16} aria-hidden="true" />
+                {nextStep
+                  ? `Done with Step ${currentStep.order} → Next: ${nextStep.title}`
+                  : isCurrentDone
+                  ? `All ${steps.length} steps completed`
+                  : `Finish Step ${currentStep.order}`}
+                {nextStep && <ArrowRight size={16} aria-hidden="true" />}
               </button>
             </nav>
+
+            {completedStepIds.length === steps.length && steps.length > 0 && (
+              <div className="banner banner-success" role="status" style={{ marginTop: 16, marginBottom: 0 }}>
+                <span>
+                  <strong>All {steps.length} steps complete!</strong> You can replay any clip or
+                  ask the Lesson RAG Assistant below if you want to double-check a detail.
+                </span>
+              </div>
+            )}
           </article>
         ) : (
           <p id="steps-heading">No steps have been published for this lesson yet.</p>

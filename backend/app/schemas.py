@@ -71,6 +71,8 @@ class LessonStep(BaseModel):
     link_confidence: LinkConfidence = "needs_confirmation"
     origin: OriginType = "model"
     source_ids: list[str] = Field(default_factory=list)
+    video_zoom: Optional[float] = Field(default=None, ge=1.0, le=2.5)
+    video_muted: Optional[bool] = None
 
     @model_validator(mode="after")
     def validate_step_timestamps(self) -> "LessonStep":

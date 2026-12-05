@@ -7,6 +7,7 @@ interface VideoClipPlayerProps {
   endSec?: number | null;
   label?: string;
   mutedByDefault?: boolean;
+  zoom?: number | null;
 }
 
 function formatTime(sec?: number | null): string {
@@ -23,6 +24,7 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
   endSec,
   label,
   mutedByDefault = false,
+  zoom = 1,
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [clipActive, setClipActive] = useState(false);
@@ -140,19 +142,28 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
         </div>
       </div>
 
-      <video
-        ref={videoRef}
-        controls
-        muted={mutedByDefault}
-        playsInline
-        preload="metadata"
-        src={clipSrc}
-        onLoadedMetadata={handleLoadedMetadata}
-        onTimeUpdate={handleTimeUpdate}
-        aria-label={label || "Screen recorded demonstration clip"}
-        className="media-thumb"
-        style={{ maxHeight: 280, background: "#111" }}
-      />
+      <div style={{ overflow: "hidden", borderRadius: "var(--radius-sm)", background: "#111" }}>
+        <video
+          ref={videoRef}
+          controls
+          muted={mutedByDefault}
+          playsInline
+          preload="metadata"
+          src={clipSrc}
+          onLoadedMetadata={handleLoadedMetadata}
+          onTimeUpdate={handleTimeUpdate}
+          aria-label={label || "Screen recorded demonstration clip"}
+          className="media-thumb"
+          style={{
+            maxHeight: 280,
+            background: "#111",
+            border: 0,
+            borderRadius: 0,
+            transform: zoom && zoom > 1 ? `scale(${zoom})` : undefined,
+            transformOrigin: "center center",
+          }}
+        />
+      </div>
     </div>
   );
 };
