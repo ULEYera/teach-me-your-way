@@ -67,7 +67,7 @@ const STAGE_TABS = [
     num: "04",
     label: "Motion Invitation",
     icon: Film,
-    badge: "Video Generation · Veo / Omni",
+    badge: "Video Generation · Illustration in Motion",
     title: "A gentle AI-generated illustration in motion",
     quote: "Labelled “AI-generated illustration in motion” · Muted by default",
     detail:

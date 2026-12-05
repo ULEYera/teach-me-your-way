@@ -70,6 +70,9 @@ export function TeacherStudio({
   const [activeLesson, setActiveLesson] = useState<LessonRecord | null>(null);
   const [stage, setStage] = useState<StudioStage>("capture");
   const [busy, setBusy] = useState(false);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [generatingIllustration, setGeneratingIllustration] = useState(false);
+  const [startingVideo, setStartingVideo] = useState(false);
 
   // New lesson form
   const [teacherName, setTeacherName] = useState("");
@@ -311,6 +314,7 @@ export function TeacherStudio({
   const handleAnalyze = async () => {
     if (!activeLesson) return;
     setBusy(true);
+    setAnalyzing(true);
     setError(null);
     setNotice(null);
     try {
@@ -322,6 +326,7 @@ export function TeacherStudio({
     } catch (err) {
       setError(err instanceof Error ? err.message : "Analysis failed.");
     } finally {
+      setAnalyzing(false);
       setBusy(false);
     }
   };
@@ -381,6 +386,7 @@ export function TeacherStudio({
   const handleGenerateIllustration = async () => {
     if (!activeLesson) return;
     setBusy(true);
+    setGeneratingIllustration(true);
     setError(null);
     try {
       const updated = await api.generateIllustration(activeLesson.id);
@@ -389,6 +395,7 @@ export function TeacherStudio({
     } catch (err) {
       setError(err instanceof Error ? err.message : "Illustration generation failed.");
     } finally {
+      setGeneratingIllustration(false);
       setBusy(false);
     }
   };
@@ -413,6 +420,7 @@ export function TeacherStudio({
   const handleStartVideo = async () => {
     if (!activeLesson) return;
     setBusy(true);
+    setStartingVideo(true);
     setError(null);
     try {
       const key =
@@ -427,6 +435,7 @@ export function TeacherStudio({
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not start video job.");
     } finally {
+      setStartingVideo(false);
       setBusy(false);
     }
   };
@@ -821,6 +830,18 @@ export function TeacherStudio({
                 </div>
               </div>
 
+              {analyzing && (
+                <div className="loading-panel" role="status" aria-live="polite">
+                  <div className="loading-panel-row">
+                    <Loader2 size={18} className="spin" aria-hidden="true" />
+                    <span>Listening to your recording, inspecting visuals, and structuring steps…</span>
+                  </div>
+                  <div className="loading-progress-bar" aria-hidden="true">
+                    <div className="loading-progress-fill" />
+                  </div>
+                </div>
+              )}
+
               <div className="step-nav-bar">
                 <span className="field-hint" style={{ margin: 0 }}>
                   Analysis attempts used: {activeLesson.provenance.analysis_attempts}
@@ -835,9 +856,9 @@ export function TeacherStudio({
                   }
                   onClick={handleAnalyze}
                 >
-                  {busy ? (
+                  {analyzing ? (
                     <>
-                      <Loader2 size={16} aria-hidden="true" />
+                      <Loader2 size={16} className="spin" aria-hidden="true" />
                       Analyzing with Gemini...
                     </>
                   ) : (
@@ -1453,8 +1474,26 @@ export function TeacherStudio({
                     disabled={busy || activeLesson.status !== "approved"}
                     onClick={handleGenerateIllustration}
                   >
-                    Generate Story Map Illustration
+                    {generatingIllustration ? (
+                      <>
+                        <Loader2 size={16} className="spin" aria-hidden="true" />
+                        Generating Story Map...
+                      </>
+                    ) : (
+                      "Generate Story Map Illustration"
+                    )}
                   </button>
+                  {generatingIllustration && (
+                    <div className="loading-panel" role="status" aria-live="polite">
+                      <div className="loading-panel-row">
+                        <Loader2 size={18} className="spin" aria-hidden="true" />
+                        <span>Drawing workshop story map illustration…</span>
+                      </div>
+                      <div className="loading-progress-bar" aria-hidden="true">
+                        <div className="loading-progress-fill" />
+                      </div>
+                    </div>
+                  )}
                   {activeLesson.status !== "approved" && (
                     <p className="field-hint">Approve the lesson in Stage 3 first.</p>
                   )}
@@ -1502,29 +1541,64 @@ export function TeacherStudio({
                 <div className="card-subtle">
                   <h3 style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     <Video size={18} aria-hidden="true" />
-                    AI-Generated Illustration in Motion (Veo)
+                    AI-Generated Illustration in Motion
                   </h3>
-                  <div className="btn-row">
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      disabled={busy || activeLesson.status !== "approved"}
-                      onClick={handleStartVideo}
-                    >
-                      Generate Short Invitation Clip
-                    </button>
-                    {activeLesson.video_job &&
-                      (activeLesson.video_job.status === "queued" ||
-                        activeLesson.video_job.status === "running") && (
-                        <button
-                          type="button"
-                          className="btn btn-danger"
-                          onClick={handleCancelVideo}
-                        >
-                          Cancel Job
-                        </button>
-                      )}
-                  </div>
+                  {(() => {
+                    const currentJob = videoJob || activeLesson.video_job;
+                    const videoRunning =
+                      startingVideo ||
+                      currentJob?.status === "queued" ||
+                      currentJob?.status === "running";
+                    return (
+                      <>
+                        <div className="btn-row">
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            disabled={busy || videoRunning || activeLesson.status !== "approved"}
+                            onClick={handleStartVideo}
+                          >
+                            {videoRunning ? (
+                              <>
+                                <Loader2 size={16} className="spin" aria-hidden="true" />
+                                {startingVideo
+                                  ? "Starting Motion Clip..."
+                                  : "Generating Motion Clip..."}
+                              </>
+                            ) : (
+                              "Generate Short Invitation Clip"
+                            )}
+                          </button>
+                          {activeLesson.video_job &&
+                            (activeLesson.video_job.status === "queued" ||
+                              activeLesson.video_job.status === "running") && (
+                              <button
+                                type="button"
+                                className="btn btn-danger"
+                                onClick={handleCancelVideo}
+                              >
+                                Cancel Job
+                              </button>
+                            )}
+                        </div>
+
+                        {videoRunning && (
+                          <div className="loading-panel" role="status" aria-live="polite">
+                            <div className="loading-panel-row">
+                              <Loader2 size={18} className="spin" aria-hidden="true" />
+                              <span>
+                                Generating AI illustration in motion… This usually takes 20–40
+                                seconds.
+                              </span>
+                            </div>
+                            <div className="loading-progress-bar" aria-hidden="true">
+                              <div className="loading-progress-fill" />
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    );
+                  })()}
 
                   {(videoJob || activeLesson.video_job) && (
                     <div style={{ marginTop: 14 }} role="status" aria-live="polite">

@@ -120,7 +120,7 @@ def health(
         "data_processing_notice": (
             f"App hosted in {settings.app_region}. Google model inference runs in model-supported "
             f"regions ({settings.text_model_location} for text/audio/vision/image, "
-            f"{settings.video_model_location} for Veo video)."
+            f"{settings.video_model_location} for video generation)."
         ),
     }
 
