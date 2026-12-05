@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Film, Loader2, Play, RotateCcw, Subtitles } from "lucide-react";
+import { Check, Crop, Film, Loader2, Play, RotateCcw, Subtitles, X } from "lucide-react";
 import {
   buildAlignedCues,
   buildWebVtt,
   CaptionCueInput,
   findActiveCaption,
 } from "../captions";
+import { VideoCrop } from "../types";
 
 interface VideoClipPlayerProps {
   src: string;
@@ -14,8 +15,23 @@ interface VideoClipPlayerProps {
   label?: string;
   mutedByDefault?: boolean;
   zoom?: number | null;
+  crop?: VideoCrop | null;
+  onCropChange?: (crop: VideoCrop | null) => void;
   captionText?: string | null;
   captionCues?: CaptionCueInput[];
+}
+
+function isNonTrivialCrop(crop?: VideoCrop | null): boolean {
+  if (!crop) return false;
+  return crop.x > 0.005 || crop.y > 0.005 || crop.w < 0.995 || crop.h < 0.995;
+}
+
+function clampCropRect(c: VideoCrop): VideoCrop {
+  const x = Math.max(0, Math.min(0.9, Number(c.x.toFixed(3))));
+  const y = Math.max(0, Math.min(0.9, Number(c.y.toFixed(3))));
+  const w = Math.max(0.08, Math.min(1 - x, Number(c.w.toFixed(3))));
+  const h = Math.max(0.08, Math.min(1 - y, Number(c.h.toFixed(3))));
+  return { x, y, w, h };
 }
 
 function formatTime(sec?: number | null): string {
@@ -33,21 +49,40 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
   label,
   mutedByDefault = false,
   zoom = 1,
+  crop = null,
+  onCropChange,
   captionText,
   captionCues,
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const cropStageRef = useRef<HTMLDivElement | null>(null);
+  const dragOriginRef = useRef<{ x: number; y: number } | null>(null);
 
   const hasStart = startSec !== null && startSec !== undefined && !Number.isNaN(startSec);
   const hasEnd = endSec !== null && endSec !== undefined && !Number.isNaN(endSec);
   const validRange = !hasStart || !hasEnd || endSec! > startSec!;
   const hasClipBounds = (hasStart || hasEnd) && validRange;
+  const activeCrop = isNonTrivialCrop(crop) ? crop! : null;
+
+  const [editingCrop, setEditingCrop] = useState(false);
+  const [draftCrop, setDraftCrop] = useState<VideoCrop>(
+    activeCrop ?? { x: 0.1, y: 0.1, w: 0.8, h: 0.8 }
+  );
+
+  useEffect(() => {
+    if (!editingCrop) {
+      setDraftCrop(activeCrop ?? { x: 0.1, y: 0.1, w: 0.8, h: 0.8 });
+    }
+  }, [crop, editingCrop]);
+
+  const applyServerCrop = !editingCrop && Boolean(activeCrop);
+  const shouldFetchClip = hasClipBounds || applyServerCrop;
 
   const [resolvedSrc, setResolvedSrc] = useState<string | undefined>(
-    hasClipBounds ? undefined : src
+    shouldFetchClip ? undefined : src
   );
   const [isServerCut, setIsServerCut] = useState(false);
-  const [cutting, setCutting] = useState(hasClipBounds);
+  const [cutting, setCutting] = useState(shouldFetchClip);
   const [showCaptions, setShowCaptions] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
   const [videoDuration, setVideoDuration] = useState<number | null>(null);
@@ -93,8 +128,12 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
     }
   }, [showCaptions, hasCaptions, vttUrl, resolvedSrc]);
 
+  const cropKey = applyServerCrop && activeCrop
+    ? `${activeCrop.x}:${activeCrop.y}:${activeCrop.w}:${activeCrop.h}`
+    : "";
+
   useEffect(() => {
-    if (!hasClipBounds) {
+    if (!shouldFetchClip) {
       setResolvedSrc(src);
       setIsServerCut(false);
       setCutting(false);
@@ -111,6 +150,12 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
         const params = new URLSearchParams();
         if (hasStart) params.set("start", String(Math.max(0, startSec!)));
         if (hasEnd) params.set("end", String(endSec!));
+        if (applyServerCrop && activeCrop) {
+          params.set("cx", String(activeCrop.x));
+          params.set("cy", String(activeCrop.y));
+          params.set("cw", String(activeCrop.w));
+          params.set("ch", String(activeCrop.h));
+        }
         const clipUrl = `${src}/clip?${params.toString()}`;
         const res = await fetch(clipUrl, {
           credentials: "include",
@@ -137,7 +182,7 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
       controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [src, startSec, endSec, hasStart, hasEnd, hasClipBounds]);
+  }, [src, startSec, endSec, hasStart, hasEnd, shouldFetchClip, cropKey]);
 
   const clampToBounds = (v: HTMLVideoElement) => {
     setCurrentTime(v.currentTime || 0);
@@ -170,6 +215,35 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
     v.currentTime = isServerCut ? 0 : hasStart ? Math.max(0, startSec!) : 0;
   };
 
+  const handlePointerCropStart = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!cropStageRef.current) return;
+    const rect = cropStageRef.current.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+    dragOriginRef.current = { x: nx, y: ny };
+  };
+
+  const handlePointerCropMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragOriginRef.current || !cropStageRef.current) return;
+    const rect = cropStageRef.current.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+    const x0 = Math.min(dragOriginRef.current.x, nx);
+    const y0 = Math.min(dragOriginRef.current.y, ny);
+    const w0 = Math.abs(nx - dragOriginRef.current.x);
+    const h0 = Math.abs(ny - dragOriginRef.current.y);
+    if (w0 >= 0.04 || h0 >= 0.04) {
+      setDraftCrop(clampCropRect({ x: x0, y: y0, w: Math.max(0.08, w0), h: Math.max(0.08, h0) }));
+    }
+  };
+
+  const handlePointerCropEnd = () => {
+    dragOriginRef.current = null;
+  };
+
   const rangeLabel =
     hasStart && hasEnd
       ? `${formatTime(startSec)} – ${formatTime(endSec)}`
@@ -198,9 +272,10 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
             <Film size={13} aria-hidden="true" />
           )}
           {label ? `${label} · ` : "Video clip · "}
-          {cutting ? "Cutting clip..." : rangeLabel}
+          {cutting ? "Processing clip..." : rangeLabel}
+          {!cutting && activeCrop ? " · Cropped" : ""}
         </span>
-        <div style={{ display: "flex", gap: 6 }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
           <button
             type="button"
             className="btn btn-secondary"
@@ -224,6 +299,22 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
               <RotateCcw size={14} aria-hidden="true" />
             </button>
           )}
+          {onCropChange && (
+            <button
+              type="button"
+              className={`btn btn-secondary ${editingCrop || activeCrop ? "btn-cc-active" : ""}`}
+              style={{ padding: "6px 10px", fontSize: "0.84rem" }}
+              disabled={cutting}
+              onClick={() => {
+                if (!editingCrop && videoRef.current) videoRef.current.pause();
+                setEditingCrop((prev) => !prev);
+              }}
+              aria-pressed={editingCrop}
+            >
+              <Crop size={14} aria-hidden="true" />
+              {editingCrop ? "Cancel crop" : activeCrop ? "Adjust crop" : "Crop frame"}
+            </button>
+          )}
           {hasCaptions && (
             <button
               type="button"
@@ -244,7 +335,7 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
         <div className="loading-panel" role="status" aria-live="polite" style={{ marginTop: 0 }}>
           <div className="loading-panel-row">
             <Loader2 size={16} className="spin" aria-hidden="true" />
-            <span>Cutting clip ({rangeLabel})…</span>
+            <span>{activeCrop ? `Cropping & cutting clip (${rangeLabel})…` : `Cutting clip (${rangeLabel})…`}</span>
           </div>
           <div className="loading-progress-bar" aria-hidden="true">
             <div className="loading-progress-fill" />
@@ -252,11 +343,11 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
         </div>
       ) : (
         <div className="video-player-shell">
-          <div style={{ overflow: "hidden" }}>
+          <div ref={cropStageRef} className="crop-stage" style={{ position: "relative", overflow: "hidden" }}>
             <video
               key={resolvedSrc}
               ref={videoRef}
-              controls
+              controls={!editingCrop}
               muted={mutedByDefault}
               playsInline
               preload="metadata"
@@ -290,7 +381,7 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
                 background: "#111",
                 border: 0,
                 borderRadius: 0,
-                transform: zoom && zoom > 1 ? `scale(${zoom})` : undefined,
+                transform: !editingCrop && zoom && zoom > 1 ? `scale(${zoom})` : undefined,
                 transformOrigin: "center center",
               }}
             >
@@ -304,7 +395,122 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
                 />
               )}
             </video>
+
+            {editingCrop && (
+              <div
+                className="crop-stage-overlay"
+                onPointerDown={handlePointerCropStart}
+                onPointerMove={handlePointerCropMove}
+                onPointerUp={handlePointerCropEnd}
+                role="application"
+                aria-label="Drag across the video frame to select crop area"
+              >
+                <div
+                  className="crop-selection-box"
+                  style={{
+                    left: `${draftCrop.x * 100}%`,
+                    top: `${draftCrop.y * 100}%`,
+                    width: `${draftCrop.w * 100}%`,
+                    height: `${draftCrop.h * 100}%`,
+                  }}
+                >
+                  <span className="crop-size-tag">
+                    {Math.round(draftCrop.w * 100)}% × {Math.round(draftCrop.h * 100)}%
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
+
+          {editingCrop && onCropChange && (
+            <div className="crop-controls-bar">
+              <div className="crop-sliders-grid">
+                <label className="crop-slider-label">
+                  Left {Math.round(draftCrop.x * 100)}%
+                  <input
+                    type="range"
+                    min={0}
+                    max={85}
+                    value={Math.round(draftCrop.x * 100)}
+                    onChange={(e) =>
+                      setDraftCrop((prev) =>
+                        clampCropRect({ ...prev, x: Number(e.target.value) / 100 })
+                      )
+                    }
+                  />
+                </label>
+                <label className="crop-slider-label">
+                  Top {Math.round(draftCrop.y * 100)}%
+                  <input
+                    type="range"
+                    min={0}
+                    max={85}
+                    value={Math.round(draftCrop.y * 100)}
+                    onChange={(e) =>
+                      setDraftCrop((prev) =>
+                        clampCropRect({ ...prev, y: Number(e.target.value) / 100 })
+                      )
+                    }
+                  />
+                </label>
+                <label className="crop-slider-label">
+                  Width {Math.round(draftCrop.w * 100)}%
+                  <input
+                    type="range"
+                    min={10}
+                    max={100}
+                    value={Math.round(draftCrop.w * 100)}
+                    onChange={(e) =>
+                      setDraftCrop((prev) =>
+                        clampCropRect({ ...prev, w: Number(e.target.value) / 100 })
+                      )
+                    }
+                  />
+                </label>
+                <label className="crop-slider-label">
+                  Height {Math.round(draftCrop.h * 100)}%
+                  <input
+                    type="range"
+                    min={10}
+                    max={100}
+                    value={Math.round(draftCrop.h * 100)}
+                    onChange={(e) =>
+                      setDraftCrop((prev) =>
+                        clampCropRect({ ...prev, h: Number(e.target.value) / 100 })
+                      )
+                    }
+                  />
+                </label>
+              </div>
+              <div className="btn-row" style={{ marginTop: 8, justifyContent: "flex-end" }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ padding: "5px 10px", fontSize: "0.82rem", minHeight: 34 }}
+                  onClick={() => {
+                    onCropChange(null);
+                    setEditingCrop(false);
+                  }}
+                >
+                  <X size={14} aria-hidden="true" />
+                  Reset full frame
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ padding: "5px 12px", fontSize: "0.82rem", minHeight: 34 }}
+                  onClick={() => {
+                    onCropChange(clampCropRect(draftCrop));
+                    setEditingCrop(false);
+                  }}
+                >
+                  <Check size={14} aria-hidden="true" />
+                  Apply crop
+                </button>
+              </div>
+            </div>
+          )}
+
           {showCaptions && activeCaption && (
             <div className="video-caption-bar" role="region" aria-label="Video captions">
               <Subtitles size={14} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />

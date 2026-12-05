@@ -799,8 +799,8 @@ export function TeacherStudio({
                   </div>
 
                   <VideoCaptureControl
-                    maxDurationSec={health?.limits.max_video_duration_sec ?? 45}
-                    maxBytes={health?.limits.max_video_bytes ?? 26214400}
+                    maxDurationSec={health?.limits.max_video_duration_sec ?? 120}
+                    maxBytes={health?.limits.max_video_bytes ?? 52428800}
                     disabled={busy}
                     onCaptured={handleCapturedVideo}
                   />
@@ -1067,6 +1067,28 @@ export function TeacherStudio({
                                       startSec={seg.start_sec}
                                       endSec={seg.end_sec}
                                       label={vid.filename}
+                                      crop={seg.video_crop}
+                                      onCropChange={(nextCrop) => {
+                                        const nextSegments = [...activeLesson.transcript.segments];
+                                        nextSegments[sIdx] = {
+                                          ...seg,
+                                          video_crop: nextCrop,
+                                          origin: "author",
+                                        };
+                                        const nextSteps = activeLesson.steps.map((st) =>
+                                          st.source_ids.includes(seg.id)
+                                            ? { ...st, video_crop: nextCrop }
+                                            : st
+                                        );
+                                        setActiveLesson({
+                                          ...activeLesson,
+                                          transcript: {
+                                            ...activeLesson.transcript,
+                                            segments: nextSegments,
+                                          },
+                                          steps: nextSteps,
+                                        });
+                                      }}
                                       captionText={seg.text}
                                     />
                                   ))}
@@ -1407,6 +1429,13 @@ export function TeacherStudio({
                                 startSec={step.start_sec}
                                 endSec={step.end_sec}
                                 zoom={step.video_zoom}
+                                crop={step.video_crop}
+                                onCropChange={(nextCrop) => {
+                                  const updated = activeLesson.steps.map((s) =>
+                                    s.id === step.id ? { ...s, video_crop: nextCrop } : s
+                                  );
+                                  setActiveLesson({ ...activeLesson, steps: updated });
+                                }}
                                 mutedByDefault={Boolean(step.video_muted)}
                                 label={`Step ${step.order} clip (${vid.filename})`}
                                 captionText={step.explanation}

@@ -595,6 +595,7 @@ export function LearnerView({
                         startSec={currentStep.start_sec}
                         endSec={currentStep.end_sec}
                         zoom={currentStep.video_zoom}
+                        crop={currentStep.video_crop}
                         mutedByDefault={Boolean(currentStep.video_muted)}
                         label={asset.caption || asset.filename}
                         captionText={currentStep.explanation}

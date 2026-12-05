@@ -427,13 +427,42 @@ def test_video_clip_endpoint_ownership_and_validation(test_env):
     assert up_vid.status_code == 200
     vid_id = up_vid.json()["visual_assets"][0]["id"]
 
+    # Health advertises 2-minute video cap
+    health_res = owner.get("/api/health")
+    assert health_res.status_code == 200
+    assert health_res.json()["limits"]["max_video_duration_sec"] == 120.0
+
     # Cross-owner blocked
     assert other.get(f"/api/lessons/{lid}/media/{vid_id}/clip?start=1&end=4").status_code == 403
 
-    # Invalid range rejected
+    # Invalid range or invalid crop rejected
     assert owner.get(f"/api/lessons/{lid}/media/{vid_id}/clip?start=5&end=2").status_code == 400
+    assert owner.get(f"/api/lessons/{lid}/media/{vid_id}/clip?cx=0.8&cw=0.5").status_code == 400
 
-    # Valid range returns clip bytes + X-Clip-Mode header
-    res = owner.get(f"/api/lessons/{lid}/media/{vid_id}/clip?start=1&end=4")
+    # Valid range & crop returns clip bytes + X-Clip-Mode header
+    res = owner.get(f"/api/lessons/{lid}/media/{vid_id}/clip?start=1&end=4&cx=0.1&cy=0.1&cw=0.6&ch=0.7")
     assert res.status_code == 200
     assert res.headers.get("X-Clip-Mode") in ("server-cut", "full-fallback")
+
+    # 90-second video allowed (<= 120s), 125-second video rejected
+    lid2 = owner.post(
+        "/api/lessons",
+        json={
+            "teacher_name": "Tailor",
+            "learner_name": "Apprentice",
+            "skill_title": "Two Min Demo",
+            "consent_given": True,
+        },
+    ).json()["id"]
+    up_long = owner.post(
+        f"/api/lessons/{lid2}/media",
+        data={"kind": "video", "duration_sec": "90.0"},
+        files={"file": ("two_min.mp4", mp4_bytes, "video/mp4")},
+    )
+    assert up_long.status_code == 200
+    up_too_long = owner.post(
+        f"/api/lessons/{lid2}/media",
+        data={"kind": "video", "duration_sec": "125.0"},
+        files={"file": ("too_long.mp4", mp4_bytes, "video/mp4")},
+    )
+    assert up_too_long.status_code == 400

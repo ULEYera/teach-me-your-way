@@ -44,8 +44,8 @@ class Settings(BaseSettings):
     max_audio_duration_sec: float = 180.0  # 3 minutes
     max_image_bytes: int = 8 * 1024 * 1024  # 8 MB per photo
     max_images_per_lesson: int = 6
-    max_video_bytes: int = 25 * 1024 * 1024  # 25 MB short clip
-    max_video_duration_sec: float = 45.0  # 45 seconds
+    max_video_bytes: int = 50 * 1024 * 1024  # 50 MB clip (up to 2 minutes)
+    max_video_duration_sec: float = 120.0  # 2 minutes
 
 
 @lru_cache

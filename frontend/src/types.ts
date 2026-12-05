@@ -16,6 +16,13 @@ export interface MediaAsset {
   created_at: string;
 }
 
+export interface VideoCrop {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export interface TranscriptSegment {
   id: string;
   audio_asset_id?: string | null;
@@ -25,6 +32,7 @@ export interface TranscriptSegment {
   text: string;
   unclear_phrases: string[];
   origin: OriginType;
+  video_crop?: VideoCrop | null;
 }
 
 export interface TranscriptData {
@@ -60,6 +68,7 @@ export interface LessonStep {
   video_clip_url?: string | null;
   video_zoom?: number | null;
   video_muted?: boolean | null;
+  video_crop?: VideoCrop | null;
 }
 
 export interface ClarificationItem {

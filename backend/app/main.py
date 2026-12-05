@@ -1170,6 +1170,10 @@ def get_private_media_clip(
     asset_id: str,
     start: Optional[float] = None,
     end: Optional[float] = None,
+    cx: Optional[float] = None,
+    cy: Optional[float] = None,
+    cw: Optional[float] = None,
+    ch: Optional[float] = None,
     session: SessionData = Depends(require_author_session),
     store: StorageBackend = Depends(get_store),
 ) -> Response:
@@ -1180,9 +1184,14 @@ def get_private_media_clip(
     data = store.get_media_bytes(asset.storage_key)
     if data is None:
         raise HTTPException(status_code=404, detail="Stored media bytes not found.")
+    crop_tuple = (
+        (cx or 0.0, cy or 0.0, cw or 1.0, ch or 1.0)
+        if any(v is not None for v in (cx, cy, cw, ch))
+        else None
+    )
     try:
         clip_bytes, clip_mime, clip_mode = cut_video_clip(
-            asset.id, data, asset.mime_type, start, end
+            asset.id, data, asset.mime_type, start, end, crop=crop_tuple
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -1281,6 +1290,10 @@ def get_shared_media_clip(
     asset_id: str,
     start: Optional[float] = None,
     end: Optional[float] = None,
+    cx: Optional[float] = None,
+    cy: Optional[float] = None,
+    cw: Optional[float] = None,
+    ch: Optional[float] = None,
     store: StorageBackend = Depends(get_store),
 ) -> Response:
     lesson = store.find_lesson_by_share_token(share_token)
@@ -1292,9 +1305,14 @@ def get_shared_media_clip(
     data = store.get_media_bytes(asset.storage_key)
     if data is None:
         raise HTTPException(status_code=404, detail="Stored media bytes not found.")
+    crop_tuple = (
+        (cx or 0.0, cy or 0.0, cw or 1.0, ch or 1.0)
+        if any(v is not None for v in (cx, cy, cw, ch))
+        else None
+    )
     try:
         clip_bytes, clip_mime, clip_mode = cut_video_clip(
-            asset.id, data, asset.mime_type, start, end
+            asset.id, data, asset.mime_type, start, end, crop=crop_tuple
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

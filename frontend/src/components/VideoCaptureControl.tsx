@@ -28,6 +28,37 @@ function extFromVideoMime(mime: string): string {
   return "webm";
 }
 
+function readVideoDuration(file: File): Promise<number | undefined> {
+  return new Promise((resolve) => {
+    const objUrl = URL.createObjectURL(file);
+    const vid = document.createElement("video");
+    vid.preload = "metadata";
+    const done = (val: number | undefined) => {
+      vid.onloadedmetadata = null;
+      vid.onerror = null;
+      URL.revokeObjectURL(objUrl);
+      resolve(val);
+    };
+    const timer = window.setTimeout(() => done(undefined), 2500);
+    vid.onloadedmetadata = () => {
+      window.clearTimeout(timer);
+      const d = vid.duration;
+      done(Number.isFinite(d) && d > 0 ? d : undefined);
+    };
+    vid.onerror = () => {
+      window.clearTimeout(timer);
+      done(undefined);
+    };
+    vid.src = objUrl;
+  });
+}
+
+function formatDurationCap(sec: number): string {
+  const s = Math.round(sec);
+  if (s >= 60 && s % 60 === 0) return `${s / 60} min (${s}s)`;
+  return `${s}s`;
+}
+
 export const VideoCaptureControl: React.FC<VideoCaptureControlProps> = ({
   maxDurationSec,
   maxBytes,
@@ -120,9 +151,9 @@ export const VideoCaptureControl: React.FC<VideoCaptureControlProps> = ({
       }
 
       const preferredMime = pickVideoMime();
-      const recorder = preferredMime
-        ? new MediaRecorder(combined, { mimeType: preferredMime })
-        : new MediaRecorder(combined);
+      const recorderOptions: MediaRecorderOptions = { videoBitsPerSecond: 1_200_000 };
+      if (preferredMime) recorderOptions.mimeType = preferredMime;
+      const recorder = new MediaRecorder(combined, recorderOptions);
 
       chunksRef.current = [];
       startTimeRef.current = Date.now();
@@ -183,9 +214,22 @@ export const VideoCaptureControl: React.FC<VideoCaptureControlProps> = ({
       setError(`Video exceeds ${(maxBytes / (1024 * 1024)).toFixed(0)} MB server limit.`);
       return;
     }
+    const detectedDuration = await readVideoDuration(file);
+    if (detectedDuration !== undefined && detectedDuration > maxDurationSec + 0.5) {
+      setError(
+        `Video duration (${detectedDuration.toFixed(1)}s) exceeds the ${formatDurationCap(
+          maxDurationSec
+        )} limit.`
+      );
+      return;
+    }
     setBusy(true);
     try {
-      await onCaptured(file, file.name, undefined);
+      await onCaptured(
+        file,
+        file.name,
+        detectedDuration !== undefined ? Number(detectedDuration.toFixed(1)) : undefined
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Video upload failed.");
     } finally {
@@ -229,8 +273,8 @@ export const VideoCaptureControl: React.FC<VideoCaptureControlProps> = ({
         </label>
       </div>
       <span className="field-hint">
-        Max {Math.round(maxDurationSec)}s / {Math.round(maxBytes / (1024 * 1024))} MB (MP4/WebM/MOV).
-        Captures screen/window plus microphone/tab audio.
+        Max {formatDurationCap(maxDurationSec)} / {Math.round(maxBytes / (1024 * 1024))} MB
+        (MP4/WebM/MOV). Captures screen/window plus microphone/tab audio.
       </span>
       {error && (
         <div className="banner banner-error" style={{ marginTop: 10, marginBottom: 0 }}>

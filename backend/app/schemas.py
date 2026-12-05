@@ -21,6 +21,21 @@ class MediaAsset(BaseModel):
     created_at: str
 
 
+class VideoCrop(BaseModel):
+    x: float = Field(default=0.0, ge=0.0, le=0.95)
+    y: float = Field(default=0.0, ge=0.0, le=0.95)
+    w: float = Field(default=1.0, gt=0.049, le=1.0)
+    h: float = Field(default=1.0, gt=0.049, le=1.0)
+
+    @model_validator(mode="after")
+    def clamp_bounds(self) -> "VideoCrop":
+        if self.x + self.w > 1.0:
+            self.w = max(0.05, round(1.0 - self.x, 4))
+        if self.y + self.h > 1.0:
+            self.h = max(0.05, round(1.0 - self.y, 4))
+        return self
+
+
 class TranscriptSegment(BaseModel):
     id: str
     audio_asset_id: Optional[str] = None
@@ -30,6 +45,7 @@ class TranscriptSegment(BaseModel):
     text: str
     unclear_phrases: list[str] = Field(default_factory=list)
     origin: OriginType = "model"
+    video_crop: Optional[VideoCrop] = None
 
     @model_validator(mode="after")
     def validate_timestamps(self) -> "TranscriptSegment":
@@ -73,6 +89,7 @@ class LessonStep(BaseModel):
     source_ids: list[str] = Field(default_factory=list)
     video_zoom: Optional[float] = Field(default=None, ge=1.0, le=2.5)
     video_muted: Optional[bool] = None
+    video_crop: Optional[VideoCrop] = None
 
     @model_validator(mode="after")
     def validate_step_timestamps(self) -> "LessonStep":
