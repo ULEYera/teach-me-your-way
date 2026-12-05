@@ -1,0 +1,592 @@
+import { FormEvent, useEffect, useRef, useState } from "react";
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  HelpCircle,
+  Lightbulb,
+  Sparkles,
+  UserCheck,
+  Volume2,
+  Wrench,
+} from "lucide-react";
+import { api } from "../api";
+import { answerSampleLocally } from "../demoFallback";
+import { LearnerQuestionResponse, LessonRecord, MediaAsset } from "../types";
+
+interface LearnerViewProps {
+  lesson: LessonRecord;
+  stepIdx: number;
+  onSelectStep: (idx: number) => void;
+  shareToken?: string | null;
+  offlineFallback?: boolean;
+  onAnnounce: (msg: string) => void;
+}
+
+function formatSec(sec?: number | null): string {
+  if (sec === undefined || sec === null || Number.isNaN(sec)) return "";
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+export function LearnerView({
+  lesson,
+  stepIdx,
+  onSelectStep,
+  shareToken = null,
+  offlineFallback = false,
+  onAnnounce,
+}: LearnerViewProps) {
+  const [showTranscript, setShowTranscript] = useState(false);
+  const [question, setQuestion] = useState("");
+  const [asking, setAsking] = useState(false);
+  const [qaResult, setQaResult] = useState<LearnerQuestionResponse | null>(null);
+  const [qaError, setQaError] = useState<string | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const steps = [...lesson.steps].sort((a, b) => a.order - b.order);
+  const currentStep = steps[stepIdx] ?? null;
+
+  useEffect(() => {
+    setQaResult(null);
+    setQaError(null);
+  }, [lesson.id]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (e.key === "ArrowRight" && stepIdx < steps.length - 1) {
+        e.preventDefault();
+        const next = stepIdx + 1;
+        onSelectStep(next);
+        onAnnounce(`Step ${next + 1} of ${steps.length}: ${steps[next]?.title ?? ""}`);
+      } else if (e.key === "ArrowLeft" && stepIdx > 0) {
+        e.preventDefault();
+        const prev = stepIdx - 1;
+        onSelectStep(prev);
+        onAnnounce(`Step ${prev + 1} of ${steps.length}: ${steps[prev]?.title ?? ""}`);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [stepIdx, steps, onSelectStep, onAnnounce]);
+
+  const assetById = (id?: string | null): MediaAsset | undefined => {
+    if (!id) return undefined;
+    return [...lesson.audio_assets, ...lesson.visual_assets].find((a) => a.id === id);
+  };
+
+  const playSegment = (audioAssetId?: string | null, startSec?: number | null) => {
+    const el = audioRef.current;
+    if (!el || !audioAssetId) return;
+    if (startSec !== undefined && startSec !== null) {
+      el.currentTime = startSec;
+    }
+    void el.play().catch(() => {
+      onAnnounce("Press play on the audio control to hear the recording.");
+    });
+  };
+
+  const runAsk = async (queryText: string) => {
+    const trimmed = queryText.trim();
+    if (!trimmed) return;
+    setAsking(true);
+    setQaError(null);
+    try {
+      let res: LearnerQuestionResponse;
+      if (offlineFallback && lesson.is_sample) {
+        res = answerSampleLocally(trimmed);
+      } else if (lesson.is_sample) {
+        res = await api.askSampleLesson(trimmed);
+      } else {
+        res = await api.askLesson(lesson.id, trimmed);
+      }
+      setQaResult(res);
+      onAnnounce(res.covered ? "Answer found in lesson." : "Not covered in this lesson.");
+    } catch (err) {
+      if (lesson.is_sample) {
+        setQaResult(answerSampleLocally(trimmed));
+      } else {
+        setQaError(err instanceof Error ? err.message : "Could not answer question.");
+      }
+    } finally {
+      setAsking(false);
+    }
+  };
+
+  const handleAsk = async (e: FormEvent) => {
+    e.preventDefault();
+    await runAsk(question);
+  };
+
+  const stepAudio = currentStep
+    ? assetById(currentStep.audio_asset_id) ?? lesson.audio_assets[0]
+    : lesson.audio_assets[0];
+
+  return (
+    <div aria-label="Learner lesson experience">
+      {lesson.is_sample && (
+        <div className="banner banner-warn" role="note">
+          <AlertCircle size={18} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
+          <div>
+            <strong>Illustrative sample lesson:</strong>{" "}
+            {lesson.sample_disclosure ||
+              "For evaluation only. No real person's private media is used here."}
+            {offlineFallback && (
+              <span> (Local preview mode — connect FastAPI backend for live Google models.)</span>
+            )}
+          </div>
+        </div>
+      )}
+
+      {lesson.read_only_share && (
+        <div className="banner" role="note">
+          <UserCheck size={18} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
+          <div>
+            <strong>Shared read-only lesson:</strong> Published by {lesson.teacher_name} for{" "}
+            {lesson.learner_name}.
+          </div>
+        </div>
+      )}
+
+      {/* Document Title & Intro (Slite / GitBook editorial header) */}
+      <header style={{ marginBottom: 16 }}>
+        <h2 style={{ marginBottom: 8 }}>{lesson.skill_title}</h2>
+        {lesson.personal_intro && (
+          <p style={{ fontSize: "1.02rem", color: "var(--muted-ink)", margin: 0 }}>
+            {lesson.personal_intro}
+          </p>
+        )}
+      </header>
+
+      {/* GitBook-style 2x2 Key-Value Overview Grid */}
+      <section className="meta-grid" aria-label="Lesson summary metadata">
+        <div className="meta-cell">
+          <div className="meta-label">Teacher</div>
+          <div className="meta-value">{lesson.teacher_name}</div>
+        </div>
+        <div className="meta-cell">
+          <div className="meta-label">For Learner</div>
+          <div className="meta-value">{lesson.learner_name}</div>
+        </div>
+        <div className="meta-cell">
+          <div className="meta-label">Story Map Milestones</div>
+          <div className="meta-value">
+            {lesson.illustration.html_labels.length > 0
+              ? lesson.illustration.html_labels.join(" · ")
+              : `${steps.length} steps`}
+          </div>
+        </div>
+        <div className="meta-cell">
+          <div className="meta-label">Tools Needed</div>
+          <div className="meta-value">
+            {lesson.tools.length > 0
+              ? lesson.tools.map((t) => t.name).join(", ")
+              : "None listed"}
+          </div>
+        </div>
+      </section>
+
+      {/* Visual Story Map & Veo Invitation (when media exists or errored) */}
+      {(lesson.illustration.status !== "none" || lesson.video_job) && (
+        <section className="card" aria-labelledby="visual-invitation-heading">
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              justifyContent: "space-between",
+              gap: 10,
+              marginBottom: 14,
+            }}
+          >
+            <h3 id="visual-invitation-heading" style={{ margin: 0 }}>
+              Visual Story Map &amp; Invitation
+            </h3>
+            <span className="badge badge-ai">
+              <Sparkles size={14} aria-hidden="true" />
+              AI-generated visual aid
+            </span>
+          </div>
+
+          <div className="grid-2">
+            <div>
+              {lesson.illustration.status === "succeeded" && lesson.illustration.asset_id ? (
+                <img
+                  src={api.mediaUrl(lesson.id, lesson.illustration.asset_id, shareToken)}
+                  alt={`Illustrated story map for ${lesson.skill_title}: ${lesson.illustration.html_labels.join(", ")}`}
+                  className="media-thumb"
+                />
+              ) : lesson.illustration.status === "failed" ||
+                lesson.illustration.status === "blocked" ? (
+                <div className="banner banner-error" role="alert">
+                  <AlertCircle size={18} aria-hidden="true" />
+                  <div>
+                    <strong>Illustration {lesson.illustration.status}:</strong>{" "}
+                    {lesson.illustration.error_message ||
+                      "The image model did not return an illustration."}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
+            {lesson.video_job && (
+              <div>
+                <div style={{ marginBottom: 8 }}>
+                  <span className="badge badge-ai">
+                    <Sparkles size={14} aria-hidden="true" />
+                    {lesson.video_job.label || "AI-generated illustration in motion"}
+                  </span>
+                </div>
+
+                {lesson.video_job.status === "succeeded" && lesson.video_job.asset_id ? (
+                  <div>
+                    <video
+                      controls
+                      muted
+                      playsInline
+                      className="media-thumb"
+                      aria-label="AI-generated illustration in motion (muted by default)"
+                      src={api.mediaUrl(lesson.id, lesson.video_job.asset_id, shareToken)}
+                    />
+                    <p className="field-hint">
+                      Muted by default so it never speaks over the teacher&apos;s real voice.
+                    </p>
+                  </div>
+                ) : lesson.video_job.status === "failed" ||
+                  lesson.video_job.status === "cancelled" ? (
+                  <div className="banner banner-error" role="alert">
+                    <AlertCircle size={18} aria-hidden="true" />
+                    <div>
+                      <strong>Video {lesson.video_job.status}:</strong>{" "}
+                      {lesson.video_job.error_message ||
+                        "The video generation did not complete."}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="card-subtle" role="status" aria-live="polite">
+                    Video status: <strong>{lesson.video_job.status}</strong>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* Active Step Document Card */}
+      <section className="card" aria-labelledby="steps-heading">
+        {currentStep ? (
+          <article aria-labelledby={`step-title-${currentStep.id}`}>
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: 10,
+                marginBottom: 14,
+              }}
+            >
+              <div className="btn-row">
+                <span className="mono" style={{ color: "var(--muted-ink)" }}>
+                  STEP 0{currentStep.order} / 0{steps.length}
+                </span>
+                <span
+                  className={`badge ${
+                    currentStep.origin === "author" ? "badge-author" : "badge-ai"
+                  }`}
+                >
+                  {currentStep.origin === "author"
+                    ? "Teacher's own wording"
+                    : "AI-structured from recording"}
+                </span>
+              </div>
+              {currentStep.start_sec !== null && currentStep.start_sec !== undefined && (
+                <span className="badge mono">
+                  {formatSec(currentStep.start_sec)}
+                  {currentStep.end_sec !== null && currentStep.end_sec !== undefined
+                    ? ` – ${formatSec(currentStep.end_sec)}`
+                    : ""}
+                </span>
+              )}
+            </div>
+
+            <h3
+              id={`step-title-${currentStep.id}`}
+              style={{ fontSize: "1.4rem", marginBottom: 10 }}
+            >
+              {currentStep.title}
+            </h3>
+
+            <p style={{ fontSize: "1.02rem" }}>{currentStep.explanation}</p>
+
+            {/* GitBook pale-blue Hint Block for Practical Tip */}
+            {currentStep.practical_tip && (
+              <div className="hint-box">
+                <div className="hint-title">
+                  <Lightbulb size={16} aria-hidden="true" />
+                  Teacher&apos;s practical tip
+                </div>
+                <p style={{ margin: 0 }}>{currentStep.practical_tip}</p>
+              </div>
+            )}
+
+            {/* Hear it in their words */}
+            <div className="card-subtle" style={{ marginTop: 16 }}>
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 10,
+                }}
+              >
+                <strong style={{ display: "inline-flex", alignItems: "center", gap: 7 }}>
+                  <Volume2 size={18} aria-hidden="true" />
+                  Hear it in their words
+                </strong>
+                {stepAudio ? (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => playSegment(stepAudio.id, currentStep.start_sec)}
+                  >
+                    Play from {formatSec(currentStep.start_sec ?? 0) || "0:00"}
+                  </button>
+                ) : (
+                  <span className="field-hint" style={{ margin: 0 }}>
+                    No audio attached to this illustrative sample
+                  </span>
+                )}
+              </div>
+
+              {stepAudio && (
+                <audio
+                  ref={audioRef}
+                  controls
+                  style={{ width: "100%", marginTop: 10 }}
+                  src={api.mediaUrl(lesson.id, stepAudio.id, shareToken)}
+                  aria-label="Teacher's original voice recording"
+                />
+              )}
+
+              {lesson.transcript.segments.length > 0 && (
+                <div style={{ marginTop: 12 }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    aria-expanded={showTranscript}
+                    onClick={() => setShowTranscript((v) => !v)}
+                  >
+                    {showTranscript ? "Hide" : "Show"} transcript &amp; captions
+                  </button>
+                  {showTranscript && (
+                    <div style={{ marginTop: 12 }}>
+                      <p className="field-hint">{lesson.transcript.timestamp_disclaimer}</p>
+                      <ul style={{ paddingLeft: 18, margin: "8px 0 0" }}>
+                        {lesson.transcript.segments.map((seg) => (
+                          <li key={seg.id} style={{ marginBottom: 6 }}>
+                            <strong className="mono">
+                              [{formatSec(seg.start_sec)} – {formatSec(seg.end_sec)}]
+                            </strong>{" "}
+                            {seg.text}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Real visual evidence */}
+            {currentStep.visual_asset_ids.length > 0 && (
+              <div className="grid-2" style={{ marginTop: 16 }}>
+                {currentStep.visual_asset_ids.map((vid) => {
+                  const asset = assetById(vid);
+                  if (!asset) return null;
+                  const src = api.mediaUrl(lesson.id, asset.id, shareToken);
+                  return asset.kind === "video" ? (
+                    <figure key={vid} style={{ margin: 0 }}>
+                      <video
+                        controls
+                        muted
+                        playsInline
+                        className="media-thumb"
+                        src={src}
+                        aria-label={asset.caption || asset.filename}
+                      />
+                      <figcaption className="field-hint">
+                        {asset.caption || asset.filename}
+                      </figcaption>
+                    </figure>
+                  ) : (
+                    <figure key={vid} style={{ margin: 0 }}>
+                      <img
+                        src={src}
+                        alt={asset.caption || asset.filename}
+                        className="media-thumb"
+                      />
+                      <figcaption className="field-hint">
+                        {asset.caption || asset.filename}
+                      </figcaption>
+                    </figure>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Step Navigation */}
+            <nav className="step-nav-bar no-print" aria-label="Step navigation">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={stepIdx === 0}
+                onClick={() => {
+                  const prev = Math.max(0, stepIdx - 1);
+                  onSelectStep(prev);
+                  onAnnounce(`Step ${prev + 1} of ${steps.length}: ${steps[prev]?.title ?? ""}`);
+                }}
+              >
+                <ArrowLeft size={16} aria-hidden="true" />
+                Previous step
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={stepIdx >= steps.length - 1}
+                onClick={() => {
+                  const next = Math.min(steps.length - 1, stepIdx + 1);
+                  onSelectStep(next);
+                  onAnnounce(`Step ${next + 1} of ${steps.length}: ${steps[next]?.title ?? ""}`);
+                }}
+              >
+                Next step
+                <ArrowRight size={16} aria-hidden="true" />
+              </button>
+            </nav>
+          </article>
+        ) : (
+          <p id="steps-heading">No steps have been published for this lesson yet.</p>
+        )}
+      </section>
+
+      {/* Bottom 2-Column: Tools Detail + Grounded Q&A */}
+      <div className="grid-2">
+        <section className="card" aria-labelledby="tools-heading">
+          <h3 id="tools-heading" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <Wrench size={17} aria-hidden="true" />
+            Tools &amp; materials
+          </h3>
+          {lesson.tools.length === 0 ? (
+            <p style={{ color: "var(--muted-ink)" }}>No tools listed.</p>
+          ) : (
+            <ul style={{ paddingLeft: 18, margin: 0 }}>
+              {lesson.tools.map((t) => (
+                <li key={t.id} style={{ marginBottom: 10 }}>
+                  <strong>{t.name}</strong>
+                  {t.note ? ` — ${t.note}` : ""}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="card no-print" aria-labelledby="qa-heading">
+          <h3 id="qa-heading" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <HelpCircle size={17} aria-hidden="true" />
+            Ask about this lesson
+          </h3>
+          <p className="field-hint" style={{ marginTop: 0, marginBottom: 12 }}>
+            Uses only approved lesson material. Anything absent replies &ldquo;That wasn&apos;t
+            covered in this lesson.&rdquo;
+          </p>
+
+          {lesson.is_sample && (
+            <div className="btn-row" style={{ marginBottom: 12 }}>
+              <button
+                type="button"
+                className="chip-btn"
+                onClick={() => {
+                  const q = "What does 'not too tight' mean?";
+                  setQuestion(q);
+                  void runAsk(q);
+                }}
+              >
+                &ldquo;Not too tight&rdquo;?
+              </button>
+              <button
+                type="button"
+                className="chip-btn"
+                onClick={() => {
+                  const q = "Can I wash this in a machine?";
+                  setQuestion(q);
+                  void runAsk(q);
+                }}
+              >
+                Machine wash? (uncovered)
+              </button>
+            </div>
+          )}
+
+          <form onSubmit={handleAsk}>
+            <div className="field-group">
+              <label htmlFor="learner-question" className="field-label">
+                Your question
+              </label>
+              <input
+                id="learner-question"
+                className="input"
+                type="text"
+                placeholder="Ask a question about these steps..."
+                value={question}
+                onChange={(e) => setQuestion(e.target.value)}
+              />
+            </div>
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={asking || !question.trim()}
+            >
+              {asking ? "Checking lesson..." : "Ask lesson"}
+            </button>
+          </form>
+
+          {qaError && (
+            <div className="banner banner-error" role="alert" style={{ marginTop: 14 }}>
+              {qaError}
+            </div>
+          )}
+
+          {qaResult && (
+            <div
+              className={`banner ${qaResult.covered ? "banner-success" : "banner-warn"}`}
+              role="status"
+              aria-live="polite"
+              style={{ marginTop: 14 }}
+            >
+              <CheckCircle2
+                size={18}
+                aria-hidden="true"
+                style={{ flexShrink: 0, marginTop: 2 }}
+              />
+              <div>
+                <p style={{ margin: 0 }}>{qaResult.answer}</p>
+                {qaResult.cited_step_ids.length > 0 && (
+                  <p className="field-hint" style={{ margin: "6px 0 0" }}>
+                    Cited steps: {qaResult.cited_step_ids.join(", ")}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
