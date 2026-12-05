@@ -14,6 +14,7 @@ import { api } from "../api";
 import { HealthInfo, LessonRecord, VideoJobRecord } from "../types";
 import { AudioRecorder } from "./AudioRecorder";
 import { LearnerView } from "./LearnerView";
+import { VideoCaptureControl } from "./VideoCaptureControl";
 
 interface AuthorStudioProps {
   health: HealthInfo | null;
@@ -59,6 +60,7 @@ export const AuthorStudio: React.FC<AuthorStudioProps> = ({ health }) => {
   const maxImageBytes = limits?.max_image_bytes ?? 8 * 1024 * 1024;
   const maxImages = limits?.max_images_per_lesson ?? 6;
   const maxVideoBytes = limits?.max_video_bytes ?? 25 * 1024 * 1024;
+  const maxVideoSec = limits?.max_video_duration_sec ?? 45;
 
   const loadLessons = async () => {
     try {
@@ -525,7 +527,28 @@ export const AuthorStudio: React.FC<AuthorStudioProps> = ({ health }) => {
                 />
                 {activeLesson.audio_assets.map((a) => (
                   <div key={a.id} className="card-subtle" style={{ marginTop: 10 }}>
-                    <strong>{a.filename}</strong> ({a.mime_type}, {(a.size_bytes / 1024).toFixed(1)} KB)
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
+                      <span>
+                        <strong>{a.filename}</strong> ({a.mime_type}, {(a.size_bytes / 1024).toFixed(1)} KB)
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        style={{ padding: "5px 10px", fontSize: "0.82rem" }}
+                        disabled={!!busy}
+                        onClick={async () => {
+                          setBusy("Removing audio...");
+                          try {
+                            const updated = await api.deleteMedia(activeLesson.id, a.id);
+                            refreshLesson(updated);
+                          } finally {
+                            setBusy(null);
+                          }
+                        }}
+                      >
+                        <Trash2 size={14} /> Remove
+                      </button>
+                    </div>
                     <audio
                       src={api.mediaUrl(activeLesson.id, a.id)}
                       controls
@@ -557,23 +580,29 @@ export const AuthorStudio: React.FC<AuthorStudioProps> = ({ health }) => {
 
                 <div className="field-group">
                   <label className="field-label">
-                    3. Optional short demonstration clip (
+                    3. Optional demonstration video or screen + audio (
                     {activeLesson.visual_assets.filter((v) => v.kind === "video").length}/1)
                   </label>
-                  <label className="btn btn-secondary" style={{ cursor: "pointer" }}>
-                    <Upload size={16} /> Add short clip (MP4/WebM/MOV)
-                    <input
-                      type="file"
-                      accept="video/mp4,video/webm,video/quicktime"
-                      style={{ display: "none" }}
-                      disabled={!!busy}
-                      onChange={(e) => handleUploadVisual("video", e)}
-                    />
-                  </label>
-                  <span className="field-hint">
-                    Max {limits?.max_video_duration_sec ?? 45}s /{" "}
-                    {(maxVideoBytes / (1024 * 1024)).toFixed(0)} MB.
-                  </span>
+                  <VideoCaptureControl
+                    maxDurationSec={maxVideoSec}
+                    maxBytes={maxVideoBytes}
+                    disabled={
+                      !!busy ||
+                      activeLesson.visual_assets.filter((v) => v.kind === "video").length >= 1
+                    }
+                    onCaptured={async (blob, filename, dur) => {
+                      const updated = await api.uploadMedia(
+                        activeLesson.id,
+                        "video",
+                        blob,
+                        filename,
+                        dur,
+                        filename
+                      );
+                      refreshLesson(updated);
+                      setMessage({ kind: "success", text: `Uploaded video: ${filename}` });
+                    }}
+                  />
                 </div>
               </div>
 
@@ -598,9 +627,28 @@ export const AuthorStudio: React.FC<AuthorStudioProps> = ({ health }) => {
                             className="media-thumb"
                           />
                         )}
-                        <span className="field-hint">
-                          {v.filename} ({v.id.slice(0, 8)})
-                        </span>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginTop: 6 }}>
+                          <span className="field-hint" style={{ marginTop: 0 }}>
+                            {v.filename} ({v.id.slice(0, 8)})
+                          </span>
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            style={{ padding: "4px 9px", fontSize: "0.8rem" }}
+                            disabled={!!busy}
+                            onClick={async () => {
+                              setBusy("Removing media...");
+                              try {
+                                const updated = await api.deleteMedia(activeLesson.id, v.id);
+                                refreshLesson(updated);
+                              } finally {
+                                setBusy(null);
+                              }
+                            }}
+                          >
+                            <Trash2 size={13} /> Remove
+                          </button>
+                        </div>
                       </div>
                     ))}
                 </div>
@@ -618,7 +666,9 @@ export const AuthorStudio: React.FC<AuthorStudioProps> = ({ health }) => {
                   onClick={handleAnalyze}
                 >
                   <Sparkles size={17} />
-                  Listen, Look &amp; Propose Lesson ({health?.models.lesson || "gemini-4-hydrogen"})
+                  Listen, Look &amp; Propose Lesson (
+                  {health?.models.audio || "gemini-3.5-transcribe"} +{" "}
+                  {health?.models.vision || "gemini-4-hydrogen"})
                 </button>
               </div>
             </div>
@@ -1034,7 +1084,7 @@ export const AuthorStudio: React.FC<AuthorStudioProps> = ({ health }) => {
                   <div className="card-subtle">
                     <h4 style={{ marginTop: 0 }}>
                       2. Illustrated Invitation in Motion (
-                      {health?.models.video || "veo-3.1-fast-generate-001"})
+                      {health?.models.video || "gemini-omni-1.2-flash"})
                     </h4>
                     <p style={{ fontSize: "0.9rem", color: "var(--muted-ink)" }}>
                       Creates a short 720p gentle reveal from your approved illustration (muted by

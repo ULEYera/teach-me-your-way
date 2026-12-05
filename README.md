@@ -13,11 +13,11 @@ Teach Me Your Way helps an experienced practitioner pass a practical craft or sk
 
 | Modality | Model ID | Endpoint Location | Notes |
 |---|---|---|---|
-| Speech to Text | `gemini-4-hydrogen` | `global` | Preserves phrasing, flags unclear words, editable approximate timestamps |
-| Computer Vision | `gemini-4-hydrogen` | `global` | Tool/object extraction and visual-to-step linking with confirmation state |
+| Speech to Text | `gemini-3.5-transcribe` | `global` | Verbatim transcription + word-level approximate timing (`AudioTranscriptionConfig`) |
+| Computer Vision | `gemini-4-hydrogen` | `global` | Tool/object extraction and visual-to-step linking (`gemini-4-carbon` returned `504 DEADLINE_EXCEEDED` across `global`/`us`/`eu` probes) |
 | Structured Lesson & Grounded Q&A | `gemini-4-hydrogen` | `global` | Structured JSON output (`ThinkingLevel.MEDIUM`/`LOW`); refuses ungrounded answers |
 | Image Generation | `gemini-nano-banana-2.1` | `global` | Workshop story-map illustration (`IMAGE` modality; HTML stage labels) |
-| Video Generation | `veo-3.1-fast-generate-001` | `us-central1` | Async 720p 4s image-to-video LRO, muted by default, labelled *"AI-generated illustration in motion"* |
+| Video Generation | `gemini-omni-1.2-flash` | `global` | Async background Interactions API 720p 4s image-to-video, muted by default, labelled *"AI-generated illustration in motion"* |
 
 ## Architecture
 
@@ -26,10 +26,10 @@ flowchart LR
   U["Author / Learner Browser<br/>(React + Vite + TypeScript)"] -->|HTTPS + HttpOnly Session| CR["Cloud Run Service (asia-southeast1)<br/>FastAPI + Static SPA"]
   CR -->|Metadata, Jobs, Caps| FS["Cloud Firestore"]
   CR -->|Private Media Proxy| GCS["Private Cloud Storage Bucket"]
-  CR -->|Audio, Vision, Lesson, Q&A| G4["Gemini 4 Hydrogen (global)"]
+  CR -->|Speech-to-Text| STT["Gemini 3.5 Transcribe (global)"]
+  CR -->|Vision, Lesson, Q&A| G4["Gemini 4 Hydrogen (global)"]
   CR -->|Story-Map Illustration| NB["Nano Banana 2.1 (global)"]
-  CR -->|Async 720p Video LRO| VEO["Veo 3.1 Fast (us-central1)"]
-  VEO -->|Output MP4| GCS
+  CR -->|Async 720p Video Interactions| OMNI["Gemini Omni 1.2 Flash (global)"]
 ```
 
 ## Core Features & Guardrails

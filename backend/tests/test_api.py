@@ -105,7 +105,20 @@ class MockGenAIService:
                 status="open",
             )
         ]
-        return transcript, tools, steps, clarifications, "gemini-4-hydrogen-mock"
+        return (
+            transcript,
+            tools,
+            steps,
+            clarifications,
+            "gemini-3.5-transcribe-mock",
+            "gemini-4-hydrogen-mock",
+        )
+
+    def cancel_video_operation(self, operation_name: str):
+        return (
+            False,
+            "Job tracking marked cancelled locally; remote provider execution/billing is not guaranteed to stop.",
+        )
 
     def transcribe_short_audio(self, audio_bytes: bytes, mime_type: str):
         return "Look for flat fabric between stitches.", "gemini-4-hydrogen-mock"
@@ -390,3 +403,12 @@ def test_ambiguous_fixture_qa_refuses_absent_detail(test_env):
     assert res.status_code == 200
     assert res.json()["covered"] is False
     assert res.json()["answer"] == fixture["expected_qa_behavior"]
+
+
+def test_parse_offset_sec_static_helper():
+    from backend.app.genai_service import GenAIService
+    from backend.app.config import Settings
+
+    svc = GenAIService(Settings())
+    assert svc._parse_offset_sec("12.400s") == 12.4
+    assert svc._parse_offset_sec(None) is None

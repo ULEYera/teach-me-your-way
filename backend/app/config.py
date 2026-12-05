@@ -13,16 +13,16 @@ class Settings(BaseSettings):
     google_cloud_project: str = ""
     app_region: str = "asia-southeast1"
 
-    audio_model: str = "gemini-4-hydrogen"
+    audio_model: str = "gemini-3.5-transcribe"
     vision_model: str = "gemini-4-hydrogen"
     lesson_model: str = "gemini-4-hydrogen"
     image_model: str = "gemini-nano-banana-2.1"
-    video_model: str = "veo-3.1-fast-generate-001"
+    video_model: str = "gemini-omni-1.2-flash"
     fallback_multimodal_model: str = "gemini-3.5-flash"
 
     text_model_location: str = "global"
     image_model_location: str = "global"
-    video_model_location: str = "us-central1"
+    video_model_location: str = "global"
 
     google_genai_use_enterprise: bool = True
 

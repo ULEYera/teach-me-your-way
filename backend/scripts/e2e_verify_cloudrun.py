@@ -125,7 +125,9 @@ def main() -> None:
             "steps_count": len(lesson["steps"]),
             "tools_count": len(lesson["tools"]),
             "clarifications_count": len(lesson["clarifications"]),
-            "model": lesson["provenance"]["lesson_model"],
+            "audio_model": lesson["provenance"]["audio_model"],
+            "vision_model": lesson["provenance"]["vision_model"],
+            "lesson_model": lesson["provenance"]["lesson_model"],
         }
 
         # Answer first clarification if present
@@ -173,6 +175,7 @@ def main() -> None:
                 report["checks"]["video_job"] = {
                     "job_id": pj["job_id"],
                     "status": pj["status"],
+                    "model_id": pj["model_id"],
                     "operation_name": pj["operation_name"],
                     "asset_id": pj["asset_id"],
                     "error_message": pj["error_message"],

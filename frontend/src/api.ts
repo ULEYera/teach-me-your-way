@@ -88,6 +88,11 @@ export const api = {
     });
   },
 
+  deleteMedia: (lessonId: string, assetId: string) =>
+    apiFetch<LessonRecord>(`/api/lessons/${lessonId}/media/${assetId}`, {
+      method: "DELETE",
+    }),
+
   analyzeLesson: (lessonId: string) =>
     apiFetch<LessonRecord>(`/api/lessons/${lessonId}/analyze`, { method: "POST" }),
 

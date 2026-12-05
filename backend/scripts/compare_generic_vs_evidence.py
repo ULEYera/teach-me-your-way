@@ -69,7 +69,7 @@ def main() -> None:
     )
 
     ai = GenAIService(settings)
-    transcript, tools, steps, clarifications, model_used = ai.analyze_lesson_media(
+    transcript, tools, steps, clarifications, audio_model_used, model_used = ai.analyze_lesson_media(
         lesson,
         [
             (
