@@ -1,5 +1,13 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Bot, MessageSquare, Send, User } from "lucide-react";
+import {
+  ArrowUpRight,
+  Bot,
+  MessageSquare,
+  PanelRightClose,
+  PanelRightOpen,
+  Send,
+  User,
+} from "lucide-react";
 import { api } from "../api";
 import { queryLessonRag, RagCitation } from "../ragChatbot";
 import { LessonRecord } from "../types";
@@ -15,6 +23,8 @@ interface ChatMessage {
 interface LessonRagChatProps {
   lesson: LessonRecord;
   offlineFallback?: boolean;
+  minimized?: boolean;
+  onToggleMinimize?: () => void;
   onJumpToStep: (stepIndex: number) => void;
   onAnnounce: (msg: string) => void;
 }
@@ -22,6 +32,8 @@ interface LessonRagChatProps {
 export function LessonRagChat({
   lesson,
   offlineFallback = false,
+  minimized = false,
+  onToggleMinimize,
   onJumpToStep,
   onAnnounce,
 }: LessonRagChatProps) {
@@ -134,37 +146,65 @@ export function LessonRagChat({
       ]
     : ["What tools do I need?", "What is the key practical tip?"];
 
-  return (
-    <section className="card no-print" aria-labelledby="rag-chat-heading">
-      <div
-        style={{
-          display: "flex",
-          flexWrap: "wrap",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 10,
-          marginBottom: 10,
+  if (minimized && onToggleMinimize) {
+    return (
+      <button
+        type="button"
+        className="rag-minimized-dock no-print"
+        onClick={() => {
+          onToggleMinimize();
+          onAnnounce("Opened Lesson RAG Assistant.");
         }}
+        aria-label="Open Lesson RAG Assistant"
+        title="Expand Lesson RAG Assistant"
       >
-        <h3 id="rag-chat-heading" style={{ display: "flex", alignItems: "center", gap: 8, margin: 0 }}>
-          <MessageSquare size={18} aria-hidden="true" />
-          Lesson RAG Assistant
-        </h3>
-        <span className="badge badge-ai">Grounded in {lesson.steps.length} steps + transcript</span>
+        <PanelRightOpen size={17} aria-hidden="true" />
+        <span>Lesson AI</span>
+      </button>
+    );
+  }
+
+  return (
+    <section className="card no-print rag-panel" aria-labelledby="rag-chat-heading">
+      <div className="rag-panel-header">
+        <div style={{ minWidth: 0 }}>
+          <h3 id="rag-chat-heading" style={{ display: "flex", alignItems: "center", gap: 7, margin: 0, fontSize: "1rem" }}>
+            <MessageSquare size={17} aria-hidden="true" />
+            <span>Lesson RAG Assistant</span>
+          </h3>
+          <span className="badge badge-ai" style={{ marginTop: 6 }}>
+            {lesson.steps.length} steps + transcript
+          </span>
+        </div>
+        {onToggleMinimize && (
+          <button
+            type="button"
+            className="btn btn-secondary rag-minimize-btn"
+            onClick={() => {
+              onToggleMinimize();
+              onAnnounce("Minimized Lesson RAG Assistant to the right side.");
+            }}
+            aria-label="Minimize Lesson RAG Assistant to right side"
+            title="Minimize to right side"
+          >
+            <PanelRightClose size={16} aria-hidden="true" />
+            <span>Minimize</span>
+          </button>
+        )}
       </div>
 
-      <p className="field-hint" style={{ marginTop: 0, marginBottom: 12 }}>
-        Retrieves directly from this lesson&apos;s steps, tools, transcript, and clarifications.
-        Click any citation below an answer to jump to that step&apos;s video snippet.
+      <p className="field-hint" style={{ marginTop: 0, marginBottom: 8, fontSize: "0.79rem" }}>
+        Click any citation below an answer to jump straight to that step.
       </p>
 
       {/* Quick Prompt Chips */}
-      <div className="btn-row" style={{ marginBottom: 14 }}>
+      <div className="btn-row rag-chips" style={{ marginBottom: 10 }}>
         {quickPrompts.map((prompt) => (
           <button
             key={prompt}
             type="button"
             className="chip-btn"
+            style={{ minHeight: 30, padding: "4px 10px", fontSize: "0.78rem" }}
             disabled={sending}
             onClick={() => void sendQuestion(prompt)}
           >
@@ -179,9 +219,9 @@ export function LessonRagChat({
           <div key={m.id} className={`rag-msg rag-msg-${m.role}`}>
             <div className="rag-msg-head">
               {m.role === "assistant" ? (
-                <Bot size={15} aria-hidden="true" />
+                <Bot size={14} aria-hidden="true" />
               ) : (
-                <User size={15} aria-hidden="true" />
+                <User size={14} aria-hidden="true" />
               )}
               <span>{m.role === "assistant" ? "Lesson Assistant" : "You"}</span>
             </div>
@@ -216,22 +256,22 @@ export function LessonRagChat({
         <div ref={logEndRef} />
       </div>
 
-      {/* Input Bar */}
+      {/* Fixed Compact Input Bar */}
       <form onSubmit={handleSubmit} className="rag-form">
         <label htmlFor="rag-chat-input" className="sr-only">
           Ask a question about this lesson
         </label>
         <input
           id="rag-chat-input"
-          className="input"
+          className="input rag-input"
           type="text"
-          placeholder="Ask about a step, tool, timing, or tip..."
+          placeholder="Ask about a step, tool, or tip..."
           value={input}
           onChange={(e) => setInput(e.target.value)}
         />
-        <button type="submit" className="btn btn-primary" disabled={sending || !input.trim()}>
-          <Send size={16} aria-hidden="true" />
-          {sending ? "Searching..." : "Send"}
+        <button type="submit" className="btn btn-primary rag-send-btn" disabled={sending || !input.trim()}>
+          <Send size={14} aria-hidden="true" />
+          <span>{sending ? "..." : "Send"}</span>
         </button>
       </form>
     </section>

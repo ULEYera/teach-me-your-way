@@ -1057,6 +1057,7 @@ export function TeacherStudio({
                                       startSec={seg.start_sec}
                                       endSec={seg.end_sec}
                                       label={vid.filename}
+                                      captionText={seg.text}
                                     />
                                   ))}
                                 </div>
@@ -1109,6 +1110,7 @@ export function TeacherStudio({
                               startSec={c.start_sec}
                               endSec={c.end_sec}
                               label={`Clip for quote (${vid.filename})`}
+                              captionText={c.evidence_quote || c.question}
                             />
                           ))}
                         </div>
@@ -1397,6 +1399,8 @@ export function TeacherStudio({
                                 zoom={step.video_zoom}
                                 mutedByDefault={Boolean(step.video_muted)}
                                 label={`Step ${step.order} clip (${vid.filename})`}
+                                captionText={step.explanation}
+                                captionCues={activeLesson.transcript.segments}
                               />
                             ))}
                           </div>

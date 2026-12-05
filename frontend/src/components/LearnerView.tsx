@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowLeft,
@@ -7,12 +7,14 @@ import {
   Lightbulb,
   RotateCcw,
   Sparkles,
+  Subtitles,
   UserCheck,
   Video,
   Volume2,
   Wrench,
 } from "lucide-react";
 import { api } from "../api";
+import { buildAlignedCues, buildWebVtt, findActiveCaption } from "../captions";
 import { LessonRecord, MediaAsset } from "../types";
 import { LessonRagChat } from "./LessonRagChat";
 import { VideoClipPlayer } from "./VideoClipPlayer";
@@ -42,6 +44,10 @@ export function LearnerView({
   onAnnounce,
 }: LearnerViewProps) {
   const [showTranscript, setShowTranscript] = useState(false);
+  const [showStepCaptions, setShowStepCaptions] = useState(true);
+  const [stepVideoTime, setStepVideoTime] = useState(0);
+  const [stepVideoDuration, setStepVideoDuration] = useState<number | null>(null);
+  const [ragMinimized, setRagMinimized] = useState(false);
   const [snippetNonce, setSnippetNonce] = useState(0);
   const [completedStepIds, setCompletedStepIds] = useState<string[]>([]);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -50,6 +56,60 @@ export function LearnerView({
 
   const steps = [...lesson.steps].sort((a, b) => a.order - b.order);
   const currentStep = steps[stepIdx] ?? null;
+
+  useEffect(() => {
+    setStepVideoTime(0);
+    setStepVideoDuration(null);
+  }, [currentStep?.id]);
+
+  const stepCues = useMemo(
+    () =>
+      currentStep
+        ? buildAlignedCues({
+            captionText: currentStep.explanation,
+            captionCues: lesson.transcript.segments,
+            clipStartSec: currentStep.start_sec,
+            clipEndSec: currentStep.end_sec,
+            durationSec: stepVideoDuration,
+            isRelativeStart: true,
+          })
+        : [],
+    [
+      currentStep?.id,
+      currentStep?.explanation,
+      currentStep?.start_sec,
+      currentStep?.end_sec,
+      lesson.transcript.segments,
+      stepVideoDuration,
+    ]
+  );
+
+  const hasStepCaptions = stepCues.length > 0;
+  const activeStepCaption = useMemo(
+    () => (hasStepCaptions ? findActiveCaption(stepCues, stepVideoTime) : ""),
+    [stepCues, hasStepCaptions, stepVideoTime]
+  );
+
+  const [stepVttUrl, setStepVttUrl] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    if (!hasStepCaptions) {
+      setStepVttUrl(undefined);
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([buildWebVtt(stepCues)], { type: "text/vtt" }));
+    setStepVttUrl(url);
+    return () => {
+      URL.revokeObjectURL(url);
+    };
+  }, [stepCues, hasStepCaptions]);
+
+  useEffect(() => {
+    const v = stepVideoRef.current;
+    if (!v || !v.textTracks || v.textTracks.length === 0) return;
+    for (let i = 0; i < v.textTracks.length; i++) {
+      v.textTracks[i].mode = showStepCaptions && hasStepCaptions ? "showing" : "hidden";
+    }
+  }, [showStepCaptions, hasStepCaptions, stepVttUrl, currentStep?.video_clip_url]);
   const nextStep = steps[stepIdx + 1] ?? null;
   const isCurrentDone = currentStep ? completedStepIds.includes(currentStep.id) : false;
 
@@ -126,7 +186,10 @@ export function LearnerView({
     : lesson.audio_assets[0];
 
   return (
-    <div className="learner-with-rag" aria-label="Learner lesson experience">
+    <div
+      className={`learner-with-rag ${ragMinimized ? "learner-rag-minimized" : ""}`}
+      aria-label="Learner lesson experience"
+    >
       <div className="learner-main-col">
       {lesson.is_sample && (
         <div className="banner banner-warn" role="note">
@@ -354,6 +417,17 @@ export function LearnerView({
                       <RotateCcw size={15} aria-hidden="true" />
                       Replay clip
                     </button>
+                    {currentStep.video_clip_url && hasStepCaptions && (
+                      <button
+                        type="button"
+                        className={`btn btn-secondary ${showStepCaptions ? "btn-cc-active" : ""}`}
+                        aria-pressed={showStepCaptions}
+                        onClick={() => setShowStepCaptions((prev) => !prev)}
+                      >
+                        <Subtitles size={15} aria-hidden="true" />
+                        CC
+                      </button>
+                    )}
                     {lesson.youtube_source_url && (
                       <a
                         href={`${lesson.youtube_source_url}&t=${Math.floor(
@@ -371,16 +445,45 @@ export function LearnerView({
                 </div>
 
                 {currentStep.video_clip_url ? (
-                  <video
-                    ref={stepVideoRef}
-                    key={currentStep.video_clip_url}
-                    controls
-                    playsInline
-                    preload="metadata"
-                    className="step-video-player"
-                    src={currentStep.video_clip_url}
-                    aria-label={`Step ${currentStep.order} video snippet: ${currentStep.title}`}
-                  />
+                  <div className="video-player-shell">
+                    <video
+                      ref={stepVideoRef}
+                      key={currentStep.video_clip_url}
+                      controls
+                      playsInline
+                      preload="metadata"
+                      className="step-video-player"
+                      src={currentStep.video_clip_url}
+                      onLoadedMetadata={(e) => {
+                        const dur = e.currentTarget.duration;
+                        if (Number.isFinite(dur) && dur > 0) setStepVideoDuration(dur);
+                        setStepVideoTime(e.currentTarget.currentTime || 0);
+                        if (e.currentTarget.textTracks && e.currentTarget.textTracks.length > 0) {
+                          e.currentTarget.textTracks[0].mode =
+                            showStepCaptions && hasStepCaptions ? "showing" : "hidden";
+                        }
+                      }}
+                      onTimeUpdate={(e) => setStepVideoTime(e.currentTarget.currentTime || 0)}
+                      onSeeked={(e) => setStepVideoTime(e.currentTarget.currentTime || 0)}
+                      aria-label={`Step ${currentStep.order} video snippet: ${currentStep.title}`}
+                    >
+                      {stepVttUrl && (
+                        <track
+                          kind="captions"
+                          src={stepVttUrl}
+                          srcLang="en"
+                          label="Captions"
+                          default={showStepCaptions}
+                        />
+                      )}
+                    </video>
+                    {showStepCaptions && activeStepCaption && (
+                      <div className="video-caption-bar" role="region" aria-label="Video captions">
+                        <Subtitles size={14} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
+                        <span>{activeStepCaption}</span>
+                      </div>
+                    )}
+                  </div>
                 ) : lesson.youtube_video_id ? (
                   <div className="video-embed-wrap">
                     <iframe
@@ -494,6 +597,8 @@ export function LearnerView({
                         zoom={currentStep.video_zoom}
                         mutedByDefault={Boolean(currentStep.video_muted)}
                         label={asset.caption || asset.filename}
+                        captionText={currentStep.explanation}
+                        captionCues={lesson.transcript.segments}
                       />
                     </figure>
                   ) : (
@@ -578,10 +683,15 @@ export function LearnerView({
       </div>
 
       {/* Pinned Right Sidebar: Lesson RAG AI Assistant */}
-      <aside className="rag-sidebar no-print" aria-label="Lesson AI Assistant sidebar">
+      <aside
+        className={`rag-sidebar no-print ${ragMinimized ? "rag-sidebar-minimized" : ""}`}
+        aria-label="Lesson AI Assistant sidebar"
+      >
         <LessonRagChat
           lesson={lesson}
           offlineFallback={offlineFallback}
+          minimized={ragMinimized}
+          onToggleMinimize={() => setRagMinimized((prev) => !prev)}
           onJumpToStep={handleJumpToStep}
           onAnnounce={onAnnounce}
         />

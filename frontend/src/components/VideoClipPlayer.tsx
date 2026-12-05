@@ -1,5 +1,11 @@
-import React, { useEffect, useRef, useState } from "react";
-import { Film, Loader2, Play, RotateCcw } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Film, Loader2, Play, RotateCcw, Subtitles } from "lucide-react";
+import {
+  buildAlignedCues,
+  buildWebVtt,
+  CaptionCueInput,
+  findActiveCaption,
+} from "../captions";
 
 interface VideoClipPlayerProps {
   src: string;
@@ -8,6 +14,8 @@ interface VideoClipPlayerProps {
   label?: string;
   mutedByDefault?: boolean;
   zoom?: number | null;
+  captionText?: string | null;
+  captionCues?: CaptionCueInput[];
 }
 
 function formatTime(sec?: number | null): string {
@@ -25,6 +33,8 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
   label,
   mutedByDefault = false,
   zoom = 1,
+  captionText,
+  captionCues,
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
@@ -38,6 +48,50 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
   );
   const [isServerCut, setIsServerCut] = useState(false);
   const [cutting, setCutting] = useState(hasClipBounds);
+  const [showCaptions, setShowCaptions] = useState(true);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [videoDuration, setVideoDuration] = useState<number | null>(null);
+
+  const alignedCues = useMemo(
+    () =>
+      buildAlignedCues({
+        captionText,
+        captionCues,
+        clipStartSec: startSec,
+        clipEndSec: endSec,
+        durationSec: videoDuration,
+        isRelativeStart: isServerCut,
+      }),
+    [captionText, captionCues, startSec, endSec, videoDuration, isServerCut]
+  );
+
+  const hasCaptions = alignedCues.length > 0;
+  const activeCaption = useMemo(
+    () => (hasCaptions ? findActiveCaption(alignedCues, currentTime) : ""),
+    [alignedCues, hasCaptions, currentTime]
+  );
+
+  const [vttUrl, setVttUrl] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    if (!hasCaptions) {
+      setVttUrl(undefined);
+      return;
+    }
+    const vtt = buildWebVtt(alignedCues);
+    const url = URL.createObjectURL(new Blob([vtt], { type: "text/vtt" }));
+    setVttUrl(url);
+    return () => {
+      URL.revokeObjectURL(url);
+    };
+  }, [alignedCues, hasCaptions]);
+
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v || !v.textTracks || v.textTracks.length === 0) return;
+    for (let i = 0; i < v.textTracks.length; i++) {
+      v.textTracks[i].mode = showCaptions && hasCaptions ? "showing" : "hidden";
+    }
+  }, [showCaptions, hasCaptions, vttUrl, resolvedSrc]);
 
   useEffect(() => {
     if (!hasClipBounds) {
@@ -86,6 +140,7 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
   }, [src, startSec, endSec, hasStart, hasEnd, hasClipBounds]);
 
   const clampToBounds = (v: HTMLVideoElement) => {
+    setCurrentTime(v.currentTime || 0);
     if (isServerCut || !hasClipBounds) return;
     const minT = hasStart ? Math.max(0, startSec!) : 0;
     if (v.currentTime < minT - 0.1) {
@@ -169,6 +224,19 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
               <RotateCcw size={14} aria-hidden="true" />
             </button>
           )}
+          {hasCaptions && (
+            <button
+              type="button"
+              className={`btn btn-secondary ${showCaptions ? "btn-cc-active" : ""}`}
+              style={{ padding: "6px 10px", fontSize: "0.84rem" }}
+              aria-pressed={showCaptions}
+              title={showCaptions ? "Hide captions" : "Show captions"}
+              onClick={() => setShowCaptions((prev) => !prev)}
+            >
+              <Subtitles size={14} aria-hidden="true" />
+              CC
+            </button>
+          )}
         </div>
       </div>
 
@@ -183,39 +251,66 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
           </div>
         </div>
       ) : (
-        <div style={{ overflow: "hidden", borderRadius: "var(--radius-sm)", background: "#111" }}>
-          <video
-            key={resolvedSrc}
-            ref={videoRef}
-            controls
-            muted={mutedByDefault}
-            playsInline
-            preload="metadata"
-            src={resolvedSrc}
-            onLoadedMetadata={(e) => {
-              if (!isServerCut && hasStart) {
-                try {
-                  e.currentTarget.currentTime = Math.max(0, startSec!);
-                } catch {
-                  // ignore
+        <div className="video-player-shell">
+          <div style={{ overflow: "hidden" }}>
+            <video
+              key={resolvedSrc}
+              ref={videoRef}
+              controls
+              muted={mutedByDefault}
+              playsInline
+              preload="metadata"
+              src={resolvedSrc}
+              onLoadedMetadata={(e) => {
+                const dur = e.currentTarget.duration;
+                if (Number.isFinite(dur) && dur > 0) setVideoDuration(dur);
+                if (!isServerCut && hasStart) {
+                  try {
+                    e.currentTarget.currentTime = Math.max(0, startSec!);
+                    setCurrentTime(Math.max(0, startSec!));
+                  } catch {
+                    // ignore
+                  }
+                } else {
+                  setCurrentTime(0);
                 }
-              }
-            }}
-            onPlay={(e) => clampToBounds(e.currentTarget)}
-            onSeeking={(e) => clampToBounds(e.currentTarget)}
-            onSeeked={(e) => clampToBounds(e.currentTarget)}
-            onTimeUpdate={(e) => clampToBounds(e.currentTarget)}
-            aria-label={label || "Cut demonstration video clip"}
-            className="media-thumb"
-            style={{
-              maxHeight: 280,
-              background: "#111",
-              border: 0,
-              borderRadius: 0,
-              transform: zoom && zoom > 1 ? `scale(${zoom})` : undefined,
-              transformOrigin: "center center",
-            }}
-          />
+                if (e.currentTarget.textTracks && e.currentTarget.textTracks.length > 0) {
+                  e.currentTarget.textTracks[0].mode =
+                    showCaptions && hasCaptions ? "showing" : "hidden";
+                }
+              }}
+              onPlay={(e) => clampToBounds(e.currentTarget)}
+              onSeeking={(e) => clampToBounds(e.currentTarget)}
+              onSeeked={(e) => clampToBounds(e.currentTarget)}
+              onTimeUpdate={(e) => clampToBounds(e.currentTarget)}
+              aria-label={label || "Cut demonstration video clip"}
+              className="media-thumb"
+              style={{
+                maxHeight: 280,
+                background: "#111",
+                border: 0,
+                borderRadius: 0,
+                transform: zoom && zoom > 1 ? `scale(${zoom})` : undefined,
+                transformOrigin: "center center",
+              }}
+            >
+              {vttUrl && (
+                <track
+                  kind="captions"
+                  src={vttUrl}
+                  srcLang="en"
+                  label="Captions"
+                  default={showCaptions}
+                />
+              )}
+            </video>
+          </div>
+          {showCaptions && activeCaption && (
+            <div className="video-caption-bar" role="region" aria-label="Video captions">
+              <Subtitles size={14} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
+              <span>{activeCaption}</span>
+            </div>
+          )}
         </div>
       )}
     </div>
