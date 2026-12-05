@@ -547,6 +547,16 @@ export function TeacherStudio({
                 <Plus size={16} aria-hidden="true" />
                 New Lesson
               </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                disabled={busy}
+                onClick={handleDeleteLesson}
+                aria-label={`Delete lesson ${activeLesson.skill_title}`}
+              >
+                <Trash2 size={16} aria-hidden="true" />
+                Delete Lesson
+              </button>
             </div>
           )}
         </div>
