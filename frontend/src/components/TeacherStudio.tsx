@@ -1250,7 +1250,7 @@ export function TeacherStudio({
                     />
                   </div>
 
-                  <div className="field-group" style={{ marginBottom: 0 }}>
+                  <div className="field-group">
                     <label htmlFor={`step-tip-${step.id}`} className="field-label">
                       Practical tip
                     </label>
@@ -1268,6 +1268,139 @@ export function TeacherStudio({
                       }}
                     />
                   </div>
+
+                  {(() => {
+                    const sourceVisuals = activeLesson.visual_assets.filter(
+                      (v) => v.kind === "image" || v.kind === "video"
+                    );
+                    const lessonVideos = activeLesson.visual_assets.filter((v) => v.kind === "video");
+                    const stepVideos =
+                      step.visual_asset_ids.length > 0
+                        ? lessonVideos.filter((v) => step.visual_asset_ids.includes(v.id))
+                        : lessonVideos;
+                    const stepPhotos = activeLesson.visual_assets.filter(
+                      (v) => v.kind === "image" && step.visual_asset_ids.includes(v.id)
+                    );
+
+                    return (
+                      <div style={{ marginTop: 14 }}>
+                        <div className="grid-2" style={{ marginBottom: 12 }}>
+                          <div className="field-group" style={{ marginBottom: 0 }}>
+                            <label htmlFor={`step-start-${step.id}`} className="field-label">
+                              Clip start (sec)
+                            </label>
+                            <input
+                              id={`step-start-${step.id}`}
+                              type="number"
+                              step="0.5"
+                              min={0}
+                              className="input"
+                              value={step.start_sec ?? ""}
+                              onChange={(e) => {
+                                const val =
+                                  e.target.value === "" ? null : Number(e.target.value);
+                                const updated = activeLesson.steps.map((s) =>
+                                  s.id === step.id ? { ...s, start_sec: val } : s
+                                );
+                                setActiveLesson({ ...activeLesson, steps: updated });
+                              }}
+                            />
+                          </div>
+                          <div className="field-group" style={{ marginBottom: 0 }}>
+                            <label htmlFor={`step-end-${step.id}`} className="field-label">
+                              Clip end (sec)
+                            </label>
+                            <input
+                              id={`step-end-${step.id}`}
+                              type="number"
+                              step="0.5"
+                              min={0}
+                              className="input"
+                              value={step.end_sec ?? ""}
+                              onChange={(e) => {
+                                const val =
+                                  e.target.value === "" ? null : Number(e.target.value);
+                                const updated = activeLesson.steps.map((s) =>
+                                  s.id === step.id ? { ...s, end_sec: val } : s
+                                );
+                                setActiveLesson({ ...activeLesson, steps: updated });
+                              }}
+                            />
+                          </div>
+                        </div>
+
+                        {stepVideos.length > 0 && (
+                          <div style={{ marginBottom: 12 }}>
+                            {stepVideos.map((vid) => (
+                              <VideoClipPlayer
+                                key={vid.id}
+                                src={api.mediaUrl(activeLesson.id, vid.id)}
+                                startSec={step.start_sec}
+                                endSec={step.end_sec}
+                                label={`Step ${step.order} clip (${vid.filename})`}
+                              />
+                            ))}
+                          </div>
+                        )}
+
+                        {stepPhotos.length > 0 && (
+                          <div className="grid-2" style={{ marginBottom: 12 }}>
+                            {stepPhotos.map((img) => (
+                              <figure key={img.id} style={{ margin: 0 }}>
+                                <img
+                                  src={api.mediaUrl(activeLesson.id, img.id)}
+                                  alt={img.caption || img.filename}
+                                  className="media-thumb"
+                                  style={{ maxHeight: 180 }}
+                                />
+                                <figcaption className="field-hint">{img.filename}</figcaption>
+                              </figure>
+                            ))}
+                          </div>
+                        )}
+
+                        {sourceVisuals.length > 0 && (
+                          <div>
+                            <span className="field-label">Linked source photos / video</span>
+                            <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
+                              {sourceVisuals.map((v) => {
+                                const checked = step.visual_asset_ids.includes(v.id);
+                                return (
+                                  <label
+                                    key={v.id}
+                                    style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      onChange={(e) => {
+                                        const vids = e.target.checked
+                                          ? [...step.visual_asset_ids, v.id]
+                                          : step.visual_asset_ids.filter((id) => id !== v.id);
+                                        const updated = activeLesson.steps.map((s) =>
+                                          s.id === step.id
+                                            ? {
+                                                ...s,
+                                                visual_asset_ids: vids,
+                                                link_confidence: "author_linked" as const,
+                                              }
+                                            : s
+                                        );
+                                        setActiveLesson({ ...activeLesson, steps: updated });
+                                      }}
+                                    />
+                                    <span style={{ fontSize: "0.88rem" }}>
+                                      {v.filename} ({v.kind})
+                                    </span>
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               ))}
 
