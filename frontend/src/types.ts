@@ -19,6 +19,7 @@ export interface MediaAsset {
 export interface TranscriptSegment {
   id: string;
   audio_asset_id?: string | null;
+  visual_asset_ids?: string[];
   start_sec?: number | null;
   end_sec?: number | null;
   text: string;

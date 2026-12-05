@@ -20,6 +20,7 @@ from .schemas import (
 
 class _ModelTranscriptSegment(BaseModel):
     audio_asset_id: Optional[str] = None
+    visual_asset_ids: list[str] = Field(default_factory=list)
     start_sec: Optional[float] = None
     end_sec: Optional[float] = None
     text: str
@@ -244,6 +245,7 @@ Instructions:
    - If any words or phrases are muffled or unclear, keep them marked in `unclear_phrases` instead of guessing or silently rewriting them.
    - If the speech is non-English or mixed dialect, preserve `original_text` in the original wording and put an optional English translation in `translation_text` with a brief `language_note`.
    - Only provide `start_sec` and `end_sec` when genuinely observable from the supplied transcription timing or audio/video; leave them null if uncertain. Never fabricate timestamps.
+   - If any video clip or screen recording (`kind=video`) is attached, include its `visual_asset_ids` on each matching `segments` entry, `steps` entry, and `clarifications` entry so the UI can play the clipped video segment for that exact part of the text.
 2. Vision & tool linking: Inspect any attached photos or short video clip (including screen recordings with audio).
    - Identify relevant tools/objects and visible steps.
    - Reference attached visual asset IDs strictly from the list above (`visual_asset_ids`) and audio asset IDs (`audio_asset_id`).
@@ -269,10 +271,15 @@ Instructions:
 
         valid_audio_ids = {a.id for a in lesson.audio_assets}
         valid_visual_ids = {v.id for v in lesson.visual_assets}
+        video_ids = [v.id for v in lesson.visual_assets if v.kind == "video"]
         audio_durations = {a.id: a.duration_sec for a in lesson.audio_assets}
+        video_durations = {v.id: v.duration_sec for v in lesson.visual_assets if v.kind == "video"}
 
         def _clean_times(
-            aid: Optional[str], start: Optional[float], end: Optional[float]
+            aid: Optional[str],
+            vids: list[str],
+            start: Optional[float],
+            end: Optional[float],
         ) -> tuple[Optional[float], Optional[float]]:
             if start is not None and start < 0:
                 start = None
@@ -281,6 +288,11 @@ Instructions:
             if start is not None and end is not None and end < start:
                 return None, None
             dur = audio_durations.get(aid) if aid else None
+            if dur is None:
+                for vid in vids:
+                    if video_durations.get(vid) is not None:
+                        dur = video_durations[vid]
+                        break
             if dur is not None:
                 if start is not None and start > dur + 1.0:
                     return None, None
@@ -293,11 +305,15 @@ Instructions:
             aid = seg.audio_asset_id if seg.audio_asset_id in valid_audio_ids else (
                 lesson.audio_assets[0].id if len(lesson.audio_assets) == 1 else None
             )
-            s_sec, e_sec = _clean_times(aid, seg.start_sec, seg.end_sec)
+            seg_vids = [vid for vid in seg.visual_asset_ids if vid in valid_visual_ids]
+            if not seg_vids and len(video_ids) == 1:
+                seg_vids = [video_ids[0]]
+            s_sec, e_sec = _clean_times(aid, seg_vids, seg.start_sec, seg.end_sec)
             segments.append(
                 TranscriptSegment(
                     id=f"seg-{idx + 1}",
                     audio_asset_id=aid,
+                    visual_asset_ids=seg_vids,
                     start_sec=s_sec,
                     end_sec=e_sec,
                     text=seg.text.strip(),
@@ -330,8 +346,10 @@ Instructions:
             aid = st.audio_asset_id if st.audio_asset_id in valid_audio_ids else (
                 lesson.audio_assets[0].id if len(lesson.audio_assets) == 1 else None
             )
-            s_sec, e_sec = _clean_times(aid, st.start_sec, st.end_sec)
             vids = [vid for vid in st.visual_asset_ids if vid in valid_visual_ids]
+            if not vids and len(video_ids) == 1:
+                vids = [video_ids[0]]
+            s_sec, e_sec = _clean_times(aid, vids, st.start_sec, st.end_sec)
             conf = "confirmed" if st.link_confidence == "confirmed" and vids else "needs_confirmation"
             seg_ids = [
                 segments[i].id
@@ -363,7 +381,10 @@ Instructions:
             aid = cl.audio_asset_id if cl.audio_asset_id in valid_audio_ids else (
                 lesson.audio_assets[0].id if len(lesson.audio_assets) == 1 else None
             )
-            s_sec, e_sec = _clean_times(aid, cl.start_sec, cl.end_sec)
+            clar_vids = [vid for vid in cl.visual_asset_ids if vid in valid_visual_ids]
+            if not clar_vids and len(video_ids) == 1:
+                clar_vids = [video_ids[0]]
+            s_sec, e_sec = _clean_times(aid, clar_vids, cl.start_sec, cl.end_sec)
             clarifications.append(
                 ClarificationItem(
                     id=f"clar-{idx + 1}",
@@ -372,9 +393,7 @@ Instructions:
                     audio_asset_id=aid,
                     start_sec=s_sec,
                     end_sec=e_sec,
-                    visual_asset_ids=[
-                        vid for vid in cl.visual_asset_ids if vid in valid_visual_ids
-                    ],
+                    visual_asset_ids=clar_vids,
                     status="open",
                 )
             )

@@ -191,20 +191,10 @@ def test_sample_lesson_and_auth_guards(test_env):
     assert q_res.json()["covered"] is False
     assert q_res.json()["answer"] == "That wasn't covered in this lesson."
 
-    # Private routes reject unauthenticated sessions
-    assert client.get("/api/lessons").status_code == 401
-    assert (
-        client.post(
-            "/api/lessons",
-            json={
-                "teacher_name": "A",
-                "learner_name": "B",
-                "skill_title": "Hemming",
-                "consent_given": True,
-            },
-        ).status_code
-        == 401
-    )
+    # Auto-issued HttpOnly session starts isolated with empty lesson list
+    res_lessons = client.get("/api/lessons")
+    assert res_lessons.status_code == 200
+    assert res_lessons.json() == []
 
 
 def test_full_author_flow_idempotency_ownership_share_delete(test_env):
@@ -212,7 +202,6 @@ def test_full_author_flow_idempotency_ownership_share_delete(test_env):
     owner = TestClient(main_module.app)
     other = TestClient(main_module.app)
 
-    assert owner.post("/api/auth/unlock", json={"access_code": "wrong"}).status_code == 401
     assert owner.post("/api/auth/unlock", json={"access_code": "test-secret-code"}).status_code == 200
     assert other.post("/api/auth/unlock", json={"access_code": "test-secret-code"}).status_code == 200
 

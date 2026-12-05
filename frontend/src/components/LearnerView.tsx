@@ -15,6 +15,7 @@ import {
 import { api } from "../api";
 import { LessonRecord, MediaAsset } from "../types";
 import { LessonRagChat } from "./LessonRagChat";
+import { VideoClipPlayer } from "./VideoClipPlayer";
 
 interface LearnerViewProps {
   lesson: LessonRecord;
@@ -467,17 +468,12 @@ export function LearnerView({
                   const src = api.mediaUrl(lesson.id, asset.id, shareToken);
                   return asset.kind === "video" ? (
                     <figure key={vid} style={{ margin: 0 }}>
-                      <video
-                        controls
-                        muted
-                        playsInline
-                        className="media-thumb"
+                      <VideoClipPlayer
                         src={src}
-                        aria-label={asset.caption || asset.filename}
+                        startSec={currentStep.start_sec}
+                        endSec={currentStep.end_sec}
+                        label={asset.caption || asset.filename}
                       />
-                      <figcaption className="field-hint">
-                        {asset.caption || asset.filename}
-                      </figcaption>
                     </figure>
                   ) : (
                     <figure key={vid} style={{ margin: 0 }}>

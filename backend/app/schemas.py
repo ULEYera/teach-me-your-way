@@ -24,6 +24,7 @@ class MediaAsset(BaseModel):
 class TranscriptSegment(BaseModel):
     id: str
     audio_asset_id: Optional[str] = None
+    visual_asset_ids: list[str] = Field(default_factory=list)
     start_sec: Optional[float] = Field(default=None, ge=0.0)
     end_sec: Optional[float] = Field(default=None, ge=0.0)
     text: str

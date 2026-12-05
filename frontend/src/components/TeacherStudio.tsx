@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { api } from "../api";
 import { VideoCaptureControl } from "./VideoCaptureControl";
+import { VideoClipPlayer } from "./VideoClipPlayer";
 import {
   ClarificationItem,
   HealthInfo,
@@ -913,53 +914,209 @@ export function TeacherStudio({
                 </div>
               )}
 
+              {/* Transcript segments paired with clipped video segments */}
+              {(() => {
+                const lessonVideos = activeLesson.visual_assets.filter((v) => v.kind === "video");
+                if (activeLesson.transcript.segments.length === 0 && lessonVideos.length === 0) {
+                  return null;
+                }
+                return (
+                  <div style={{ marginTop: 18, marginBottom: 20 }}>
+                    <h3>Transcript Segments &amp; Video Clips</h3>
+                    {activeLesson.transcript.segments.length === 0 ? (
+                      lessonVideos.map((vid) => (
+                        <div key={vid.id} style={{ marginBottom: 12 }}>
+                          <VideoClipPlayer
+                            src={api.mediaUrl(activeLesson.id, vid.id)}
+                            label={vid.filename}
+                          />
+                        </div>
+                      ))
+                    ) : (
+                      activeLesson.transcript.segments.map((seg, sIdx) => {
+                        const segVideos =
+                          seg.visual_asset_ids && seg.visual_asset_ids.length > 0
+                            ? lessonVideos.filter((v) => seg.visual_asset_ids!.includes(v.id))
+                            : lessonVideos;
+                        return (
+                          <div key={seg.id} className="card-subtle" style={{ marginBottom: 14 }}>
+                            <div className="grid-2" style={{ alignItems: "start" }}>
+                              <div>
+                                <div className="btn-row" style={{ marginBottom: 8 }}>
+                                  <span className="badge mono">Segment {sIdx + 1}</span>
+                                  <span
+                                    className={`badge ${
+                                      seg.origin === "author" ? "badge-author" : "badge-ai"
+                                    }`}
+                                  >
+                                    {seg.origin === "author" ? "Author edited" : "Model proposed"}
+                                  </span>
+                                </div>
+                                <div className="field-group" style={{ marginBottom: 10 }}>
+                                  <label htmlFor={`seg-text-${seg.id}`} className="field-label">
+                                    Segment text
+                                  </label>
+                                  <textarea
+                                    id={`seg-text-${seg.id}`}
+                                    className="textarea"
+                                    style={{ minHeight: 72 }}
+                                    value={seg.text}
+                                    onChange={(e) => {
+                                      const next = [...activeLesson.transcript.segments];
+                                      next[sIdx] = { ...seg, text: e.target.value, origin: "author" };
+                                      setActiveLesson({
+                                        ...activeLesson,
+                                        transcript: { ...activeLesson.transcript, segments: next },
+                                      });
+                                    }}
+                                  />
+                                </div>
+                                <div className="grid-2">
+                                  <div className="field-group" style={{ marginBottom: 0 }}>
+                                    <label htmlFor={`seg-start-${seg.id}`} className="field-label">
+                                      Clip start (sec)
+                                    </label>
+                                    <input
+                                      id={`seg-start-${seg.id}`}
+                                      type="number"
+                                      step="0.5"
+                                      min={0}
+                                      className="input"
+                                      value={seg.start_sec ?? ""}
+                                      onChange={(e) => {
+                                        const next = [...activeLesson.transcript.segments];
+                                        next[sIdx] = {
+                                          ...seg,
+                                          start_sec:
+                                            e.target.value === "" ? null : Number(e.target.value),
+                                          origin: "author",
+                                        };
+                                        setActiveLesson({
+                                          ...activeLesson,
+                                          transcript: { ...activeLesson.transcript, segments: next },
+                                        });
+                                      }}
+                                    />
+                                  </div>
+                                  <div className="field-group" style={{ marginBottom: 0 }}>
+                                    <label htmlFor={`seg-end-${seg.id}`} className="field-label">
+                                      Clip end (sec)
+                                    </label>
+                                    <input
+                                      id={`seg-end-${seg.id}`}
+                                      type="number"
+                                      step="0.5"
+                                      min={0}
+                                      className="input"
+                                      value={seg.end_sec ?? ""}
+                                      onChange={(e) => {
+                                        const next = [...activeLesson.transcript.segments];
+                                        next[sIdx] = {
+                                          ...seg,
+                                          end_sec:
+                                            e.target.value === "" ? null : Number(e.target.value),
+                                          origin: "author",
+                                        };
+                                        setActiveLesson({
+                                          ...activeLesson,
+                                          transcript: { ...activeLesson.transcript, segments: next },
+                                        });
+                                      }}
+                                    />
+                                  </div>
+                                </div>
+                              </div>
+
+                              {segVideos.length > 0 && (
+                                <div>
+                                  {segVideos.map((vid) => (
+                                    <VideoClipPlayer
+                                      key={vid.id}
+                                      src={api.mediaUrl(activeLesson.id, vid.id)}
+                                      startSec={seg.start_sec}
+                                      endSec={seg.end_sec}
+                                      label={vid.filename}
+                                    />
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                );
+              })()}
+
               <h3>High-value clarification questions</h3>
               {activeLesson.clarifications.length === 0 ? (
                 <p style={{ color: "var(--muted-ink)" }}>
                   No open clarification questions. Proceed to Review &amp; Approve.
                 </p>
               ) : (
-                activeLesson.clarifications.map((c) => (
-                  <div key={c.id} className="card-subtle" style={{ marginBottom: 14 }}>
-                    <div className="btn-row" style={{ marginBottom: 6 }}>
-                      <span
-                        className={`badge ${
-                          c.status === "answered" ? "badge-author" : "badge-warn"
-                        }`}
-                      >
-                        {c.status}
-                      </span>
-                      {c.evidence_quote && (
-                        <span className="field-hint" style={{ margin: 0 }}>
-                          Quote: &ldquo;{c.evidence_quote}&rdquo;
+                activeLesson.clarifications.map((c) => {
+                  const lessonVideos = activeLesson.visual_assets.filter((v) => v.kind === "video");
+                  const clarVideos =
+                    c.visual_asset_ids.length > 0
+                      ? lessonVideos.filter((v) => c.visual_asset_ids.includes(v.id))
+                      : lessonVideos;
+                  return (
+                    <div key={c.id} className="card-subtle" style={{ marginBottom: 14 }}>
+                      <div className="btn-row" style={{ marginBottom: 6 }}>
+                        <span
+                          className={`badge ${
+                            c.status === "answered" ? "badge-author" : "badge-warn"
+                          }`}
+                        >
+                          {c.status}
                         </span>
-                      )}
-                    </div>
-                    <p style={{ fontWeight: 600, marginTop: 4 }}>{c.question}</p>
+                        {c.evidence_quote && (
+                          <span className="field-hint" style={{ margin: 0 }}>
+                            Quote: &ldquo;{c.evidence_quote}&rdquo;
+                          </span>
+                        )}
+                      </div>
+                      <p style={{ fontWeight: 600, marginTop: 4 }}>{c.question}</p>
 
-                    <div className="field-group">
-                      <label htmlFor={`clar-${c.id}`} className="field-label">
-                        Your clarification
-                      </label>
-                      <textarea
-                        id={`clar-${c.id}`}
-                        className="textarea"
-                        value={clarAnswers[c.id] ?? ""}
-                        onChange={(e) =>
-                          setClarAnswers((prev) => ({ ...prev, [c.id]: e.target.value }))
-                        }
-                      />
+                      {clarVideos.length > 0 && (
+                        <div style={{ marginBottom: 12 }}>
+                          {clarVideos.map((vid) => (
+                            <VideoClipPlayer
+                              key={vid.id}
+                              src={api.mediaUrl(activeLesson.id, vid.id)}
+                              startSec={c.start_sec}
+                              endSec={c.end_sec}
+                              label={`Clip for quote (${vid.filename})`}
+                            />
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="field-group">
+                        <label htmlFor={`clar-${c.id}`} className="field-label">
+                          Your clarification
+                        </label>
+                        <textarea
+                          id={`clar-${c.id}`}
+                          className="textarea"
+                          value={clarAnswers[c.id] ?? ""}
+                          onChange={(e) =>
+                            setClarAnswers((prev) => ({ ...prev, [c.id]: e.target.value }))
+                          }
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        disabled={busy || !(clarAnswers[c.id] ?? "").trim()}
+                        onClick={() => handleAnswerClarification(c)}
+                      >
+                        Save Clarification
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      disabled={busy || !(clarAnswers[c.id] ?? "").trim()}
-                      onClick={() => handleAnswerClarification(c)}
-                    >
-                      Save Clarification
-                    </button>
-                  </div>
-                ))
+                  );
+                })
               )}
 
               <div className="step-nav-bar">
