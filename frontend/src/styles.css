@@ -245,20 +245,14 @@ html[data-motion="reduced"] *::after {
   scroll-behavior: auto !important;
 }
 
-/* ================= LANDING PAGE ================= */
+/* ================= LANDING PAGE (Lazyweb Arcade Centered Hero + Interactive Stage) ================= */
 .landing-page {
   min-height: 100vh;
-  background:
-    radial-gradient(900px 420px at 85% -5%, rgba(15, 118, 110, 0.08), transparent 65%),
-    var(--canvas);
-}
-
-html[data-contrast="high"] .landing-page {
   background: var(--canvas);
 }
 
 .landing-container {
-  max-width: 1140px;
+  max-width: 1120px;
   margin: 0 auto;
   padding: 0 24px;
 }
@@ -267,7 +261,7 @@ html[data-contrast="high"] .landing-page {
   position: sticky;
   top: 0;
   z-index: 30;
-  background: rgba(255, 255, 255, 0.86);
+  background: rgba(255, 255, 255, 0.88);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border);
@@ -288,14 +282,44 @@ html[data-contrast="high"] .landing-nav {
   padding-bottom: 12px;
 }
 
-.landing-hero {
-  padding: 64px 0 48px;
+.landing-nav-links {
+  display: flex;
+  align-items: center;
+  gap: 22px;
 }
 
-.landing-hero-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.95fr);
-  gap: 40px;
+.landing-link {
+  color: var(--muted-ink);
+  text-decoration: none;
+  font-size: 0.9rem;
+  font-weight: 500;
+  padding: 6px 4px;
+}
+
+.landing-link:hover {
+  color: var(--ink);
+}
+
+.landing-hero-centered {
+  padding: 64px 0 44px;
+  background: radial-gradient(
+    720px 380px at 50% 28%,
+    rgba(15, 118, 110, 0.14),
+    rgba(15, 118, 110, 0.03) 55%,
+    transparent 78%
+  );
+}
+
+html[data-contrast="high"] .landing-hero-centered {
+  background: var(--canvas);
+}
+
+.hero-center-stack {
+  max-width: 760px;
+  margin: 0 auto 44px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
   align-items: center;
 }
 
@@ -305,93 +329,115 @@ html[data-contrast="high"] .landing-nav {
   gap: 8px;
   padding: 6px 14px;
   border-radius: 999px;
-  background: var(--hint-fill);
+  background: var(--sheet);
   border: 1px solid var(--hint-border);
   color: var(--primary-hover);
   font-size: 0.84rem;
   font-weight: 600;
   margin-bottom: 18px;
+  box-shadow: var(--shadow-xs);
 }
 
-.landing-h1 {
-  font-size: clamp(2.1rem, 3.8vw, 3.1rem);
+.landing-h1-centered {
+  font-size: clamp(2.3rem, 4.6vw, 3.55rem);
   font-weight: 700;
-  line-height: 1.1;
-  margin-bottom: 18px;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  margin-bottom: 16px;
 }
 
-.landing-lead {
-  font-size: 1.08rem;
+.landing-lead-centered {
+  font-size: 1.1rem;
   color: var(--muted-ink);
-  margin: 0;
+  margin: 0 auto;
+  max-width: 58ch;
 }
 
-.landing-comfort-row {
+.hero-comfort-bar {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  justify-content: center;
   gap: 8px;
-  margin-top: 28px;
-  padding-top: 20px;
-  border-top: 1px solid var(--border);
+  margin-top: 22px;
 }
 
-.hero-preview-card {
+/* Browser-Framed Interactive Stage */
+.stage-frame {
   background: var(--sheet);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sheet);
-  padding: 26px;
-  box-shadow: var(--shadow-sheet);
+  border-radius: 18px;
+  box-shadow: 0 22px 60px -24px rgba(19, 27, 26, 0.18), 0 2px 6px rgba(19, 27, 26, 0.04);
+  overflow: hidden;
 }
 
-.hero-preview-header {
+.stage-chrome {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.hero-preview-title {
-  font-size: 1.35rem;
-  margin-bottom: 6px;
-}
-
-.modality-stack {
-  display: flex;
-  flex-direction: column;
+  justify-content: space-between;
   gap: 10px;
-}
-
-.modality-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 12px 14px;
-  border-radius: var(--radius);
+  padding: 12px 20px;
   background: var(--surface-subtle);
-  border: 1px solid var(--border);
-  transition: transform 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
+  border-bottom: 1px solid var(--border);
 }
 
-.modality-row:hover {
-  transform: translateX(3px);
-  border-color: var(--hint-border);
-  background: var(--hint-fill);
+.stage-dots {
+  display: inline-flex;
+  gap: 6px;
 }
 
-.modality-icon {
-  width: 36px;
-  height: 36px;
-  border-radius: 9px;
-  background: var(--hint-fill);
-  border: 1px solid var(--hint-border);
-  color: var(--primary);
+.stage-dots span {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--border-strong);
+}
+
+.stage-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-bottom: 1px solid var(--border);
+  background: var(--sheet);
+}
+
+.stage-tab {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex-shrink: 0;
+  gap: 8px;
+  min-height: 52px;
+  padding: 10px 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted-ink);
+  font-weight: 600;
+  font-size: 0.88rem;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.stage-tab:hover {
+  background: var(--surface-subtle);
+  color: var(--ink);
+}
+
+.stage-tab.active {
+  color: var(--primary-hover);
+  background: var(--hint-fill);
+  border-bottom-color: var(--primary);
+}
+
+.stage-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.85fr);
+  gap: 24px;
+  padding: 28px;
+  align-items: stretch;
+}
+
+.anim-panel {
+  animation: fadeUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .landing-section {
@@ -1037,12 +1083,18 @@ html[data-contrast="high"] .landing-nav {
 }
 
 @media (max-width: 900px) {
-  .landing-hero {
-    padding: 36px 0 28px;
+  .landing-nav-links {
+    display: none;
   }
-  .landing-hero-grid {
+  .landing-hero-centered {
+    padding: 40px 0 28px;
+  }
+  .stage-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .stage-panel {
     grid-template-columns: 1fr;
-    gap: 28px;
+    padding: 18px;
   }
   .app-frame {
     grid-template-columns: 1fr;
