@@ -741,9 +741,36 @@ html[data-contrast="high"] .landing-hero-centered {
 
 .sheet-content {
   width: 100%;
-  max-width: 960px;
+  max-width: 1180px;
   margin: 0 auto;
-  padding: 32px 28px 64px;
+  padding: 28px 24px 64px;
+}
+
+/* Learner View + Pinned Right AI Assistant Sidebar */
+.learner-with-rag {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 22px;
+  align-items: start;
+}
+
+.learner-main-col {
+  min-width: 0;
+}
+
+.rag-sidebar {
+  position: sticky;
+  top: 16px;
+  min-width: 0;
+}
+
+.rag-sidebar .card {
+  margin-bottom: 0;
+  padding: 20px;
+}
+
+.rag-sidebar .rag-log {
+  max-height: 440px;
 }
 
 /* 2x2 Key-Value Overview Grid */
@@ -1254,6 +1281,15 @@ html[data-contrast="high"] .landing-hero-centered {
   .app-sheet {
     border: 0;
     box-shadow: none;
+  }
+}
+
+@media (max-width: 1160px) {
+  .learner-with-rag {
+    grid-template-columns: 1fr;
+  }
+  .rag-sidebar {
+    position: static;
   }
 }
 

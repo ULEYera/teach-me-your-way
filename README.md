@@ -9,8 +9,6 @@ Teach Me Your Way helps an experienced practitioner pass a practical craft or sk
 - **Author Studio**: Protected by a server-validated demo access code (`HttpOnly` HMAC-signed session cookie; code kept out of source/README/git).
 - **Documentation**: [Three-Minute Demo Script](docs/DEMO_SCRIPT.md) | [MIT License](LICENSE)
 
-Demo Access Code is tmyw-eec2f3d21dc1
-
 ## Verified Google Cloud Models & Regions
 
 | Modality | Model ID | Endpoint Location | Notes |

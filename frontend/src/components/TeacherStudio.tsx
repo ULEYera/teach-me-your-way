@@ -1348,6 +1348,42 @@ export function TeacherStudio({
                               }}
                             />
                           </div>
+                          <div className="field-group" style={{ marginBottom: 0 }}>
+                            <label htmlFor={`step-zoom-${step.id}`} className="field-label">
+                              Focus zoom
+                            </label>
+                            <select
+                              id={`step-zoom-${step.id}`}
+                              className="select"
+                              value={String(step.video_zoom ?? 1)}
+                              onChange={(e) => {
+                                const z = Number(e.target.value);
+                                const updated = activeLesson.steps.map((s) =>
+                                  s.id === step.id ? { ...s, video_zoom: z } : s
+                                );
+                                setActiveLesson({ ...activeLesson, steps: updated });
+                              }}
+                            >
+                              <option value="1">1.0× Full frame</option>
+                              <option value="1.25">1.25× Close-up</option>
+                              <option value="1.5">1.5× Tight focus</option>
+                            </select>
+                          </div>
+                          <div className="field-group" style={{ marginBottom: 0, display: "flex", alignItems: "flex-end" }}>
+                            <label className="checkbox-row" style={{ width: "100%", padding: "9px 10px" }}>
+                              <input
+                                type="checkbox"
+                                checked={Boolean(step.video_muted)}
+                                onChange={(e) => {
+                                  const updated = activeLesson.steps.map((s) =>
+                                    s.id === step.id ? { ...s, video_muted: e.target.checked } : s
+                                  );
+                                  setActiveLesson({ ...activeLesson, steps: updated });
+                                }}
+                              />
+                              <span style={{ fontSize: "0.84rem" }}>Mute clip</span>
+                            </label>
+                          </div>
                         </div>
 
                         {stepVideos.length > 0 && (
@@ -1358,6 +1394,8 @@ export function TeacherStudio({
                                 src={api.mediaUrl(activeLesson.id, vid.id)}
                                 startSec={step.start_sec}
                                 endSec={step.end_sec}
+                                zoom={step.video_zoom}
+                                mutedByDefault={Boolean(step.video_muted)}
                                 label={`Step ${step.order} clip (${vid.filename})`}
                               />
                             ))}

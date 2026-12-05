@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Film, Loader2, Play, RotateCcw } from "lucide-react";
+import { Film, Play, RotateCcw } from "lucide-react";
 
 interface VideoClipPlayerProps {
   src: string;
@@ -7,6 +7,7 @@ interface VideoClipPlayerProps {
   endSec?: number | null;
   label?: string;
   mutedByDefault?: boolean;
+  zoom?: number | null;
 }
 
 function formatTime(sec?: number | null): string {
@@ -23,90 +24,66 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
   endSec,
   label,
   mutedByDefault = false,
+  zoom = 1,
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const [resolvedSrc, setResolvedSrc] = useState<string>(src);
-  const [isServerCut, setIsServerCut] = useState(false);
-  const [cutting, setCutting] = useState(false);
+  const [clipActive, setClipActive] = useState(false);
 
-  const hasStart = startSec !== null && startSec !== undefined && !Number.isNaN(startSec);
-  const hasEnd = endSec !== null && endSec !== undefined && !Number.isNaN(endSec);
-  const validRange = !hasStart || !hasEnd || endSec! > startSec!;
-  const hasClipBounds = (hasStart || hasEnd) && validRange;
+  const hasStart = startSec !== null && startSec !== undefined;
+  const hasEnd = endSec !== null && endSec !== undefined;
+  const clipSrc =
+    hasStart && hasEnd
+      ? `${src}#t=${startSec},${endSec}`
+      : hasStart
+        ? `${src}#t=${startSec}`
+        : src;
 
   useEffect(() => {
-    if (!hasClipBounds) {
-      setResolvedSrc(src);
-      setIsServerCut(false);
-      setCutting(false);
-      return;
-    }
-
-    const controller = new AbortController();
-    let objectUrl: string | null = null;
-
-    const timer = window.setTimeout(async () => {
-      setCutting(true);
+    setClipActive(false);
+    const v = videoRef.current;
+    if (v && hasStart && v.readyState >= 1) {
       try {
-        const params = new URLSearchParams();
-        if (hasStart) params.set("start", String(Math.max(0, startSec!)));
-        if (hasEnd) params.set("end", String(endSec!));
-        const clipUrl = `${src}/clip?${params.toString()}`;
-        const res = await fetch(clipUrl, {
-          credentials: "include",
-          signal: controller.signal,
-        });
-        if (!res.ok) throw new Error(`Clip request failed (${res.status})`);
-        const mode = res.headers.get("X-Clip-Mode");
-        const blob = await res.blob();
-        if (controller.signal.aborted) return;
-        objectUrl = URL.createObjectURL(blob);
-        setIsServerCut(mode === "server-cut");
-        setResolvedSrc(objectUrl);
-      } catch (err) {
-        if ((err as { name?: string })?.name === "AbortError") return;
-        setIsServerCut(false);
-        setResolvedSrc(src);
-      } finally {
-        if (!controller.signal.aborted) setCutting(false);
+        v.currentTime = startSec!;
+      } catch {
+        // ignore seek error before metadata
       }
-    }, 450);
-
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [src, startSec, endSec, hasStart, hasEnd, hasClipBounds]);
-
-  const clampToBounds = (v: HTMLVideoElement) => {
-    if (isServerCut || !hasClipBounds) return;
-    const minT = hasStart ? Math.max(0, startSec!) : 0;
-    if (v.currentTime < minT - 0.1) {
-      v.currentTime = minT;
     }
-    if (hasEnd && v.currentTime >= endSec!) {
-      v.pause();
-      v.currentTime = minT;
-    }
-  };
+  }, [src, startSec, endSec, hasStart]);
 
   const handlePlayClip = () => {
     const v = videoRef.current;
     if (!v) return;
-    if (isServerCut) {
-      v.currentTime = 0;
-    } else if (hasStart) {
-      v.currentTime = Math.max(0, startSec!);
+    if (hasStart) {
+      try {
+        v.currentTime = startSec!;
+      } catch {
+        // ignore
+      }
     }
-    v.play().catch(() => null);
+    setClipActive(true);
+    v.play().catch(() => {
+      setClipActive(false);
+    });
   };
 
-  const handleReset = () => {
+  const handleLoadedMetadata = () => {
     const v = videoRef.current;
-    if (!v) return;
-    v.pause();
-    v.currentTime = isServerCut ? 0 : hasStart ? Math.max(0, startSec!) : 0;
+    if (v && hasStart) {
+      try {
+        v.currentTime = startSec!;
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  const handleTimeUpdate = () => {
+    const v = videoRef.current;
+    if (!v || !clipActive || !hasEnd) return;
+    if (v.currentTime >= endSec!) {
+      v.pause();
+      setClipActive(false);
+    }
   };
 
   const rangeLabel =
@@ -114,9 +91,7 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
       ? `${formatTime(startSec)} – ${formatTime(endSec)}`
       : hasStart
         ? `from ${formatTime(startSec)}`
-        : hasEnd
-          ? `0:00 – ${formatTime(endSec)}`
-          : "Full recording";
+        : "Full recording";
 
   return (
     <div className="card-subtle" style={{ padding: 12 }}>
@@ -131,33 +106,35 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
         }}
       >
         <span className="badge mono" style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-          {cutting ? (
-            <Loader2 size={13} className="spin" aria-hidden="true" />
-          ) : (
-            <Film size={13} aria-hidden="true" />
-          )}
+          <Film size={13} aria-hidden="true" />
           {label ? `${label} · ` : "Video clip · "}
-          {cutting ? "Cutting clip..." : rangeLabel}
+          {rangeLabel}
         </span>
         <div style={{ display: "flex", gap: 6 }}>
           <button
             type="button"
             className="btn btn-secondary"
             style={{ padding: "6px 11px", fontSize: "0.84rem" }}
-            disabled={cutting}
             onClick={handlePlayClip}
           >
             <Play size={14} aria-hidden="true" />
-            {hasStart || hasEnd ? `Play clip (${rangeLabel})` : "Play"}
+            {hasStart && hasEnd ? `Play clip (${rangeLabel})` : `Play (${rangeLabel})`}
           </button>
-          {(hasStart || isServerCut) && (
+          {hasStart && (
             <button
               type="button"
               className="btn btn-secondary"
               style={{ padding: "6px 9px", fontSize: "0.84rem" }}
               title="Reset to clip start"
               aria-label="Reset to clip start"
-              onClick={handleReset}
+              onClick={() => {
+                const v = videoRef.current;
+                if (v && hasStart) {
+                  v.pause();
+                  setClipActive(false);
+                  v.currentTime = startSec!;
+                }
+              }}
             >
               <RotateCcw size={14} aria-hidden="true" />
             </button>
@@ -165,29 +142,28 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
         </div>
       </div>
 
-      <video
-        ref={videoRef}
-        controls
-        muted={mutedByDefault}
-        playsInline
-        preload="metadata"
-        src={resolvedSrc}
-        onLoadedMetadata={(e) => {
-          if (!isServerCut && hasStart) {
-            try {
-              e.currentTarget.currentTime = Math.max(0, startSec!);
-            } catch {
-              // ignore
-            }
-          }
-        }}
-        onPlay={(e) => clampToBounds(e.currentTarget)}
-        onSeeking={(e) => clampToBounds(e.currentTarget)}
-        onTimeUpdate={(e) => clampToBounds(e.currentTarget)}
-        aria-label={label || "Cut demonstration video clip"}
-        className="media-thumb"
-        style={{ maxHeight: 280, background: "#111" }}
-      />
+      <div style={{ overflow: "hidden", borderRadius: "var(--radius-sm)", background: "#111" }}>
+        <video
+          ref={videoRef}
+          controls
+          muted={mutedByDefault}
+          playsInline
+          preload="metadata"
+          src={clipSrc}
+          onLoadedMetadata={handleLoadedMetadata}
+          onTimeUpdate={handleTimeUpdate}
+          aria-label={label || "Screen recorded demonstration clip"}
+          className="media-thumb"
+          style={{
+            maxHeight: 280,
+            background: "#111",
+            border: 0,
+            borderRadius: 0,
+            transform: zoom && zoom > 1 ? `scale(${zoom})` : undefined,
+            transformOrigin: "center center",
+          }}
+        />
+      </div>
     </div>
   );
 };
