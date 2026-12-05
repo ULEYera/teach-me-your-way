@@ -1,0 +1,20 @@
+# Python / venv
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Environment & secrets
+.env
+.env.local
+*.key.json
+*credentials*.json
+
+# Node / Vite
+frontend/node_modules/
+frontend/dist/
+backend/static/
+
+# Local dev uploads & artifacts
+local_data/
+*.log
