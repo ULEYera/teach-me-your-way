@@ -1325,5 +1325,8 @@ if _STATIC_DIR.exists():
             return FileResponse(str(candidate))
         return FileResponse(
             str(_STATIC_DIR / "index.html"),
-            headers={"X-Robots-Tag": "noindex, nofollow"},
+            headers={
+                "X-Robots-Tag": "noindex, nofollow",
+                "Cache-Control": "no-store, no-cache, must-revalidate",
+            },
         )

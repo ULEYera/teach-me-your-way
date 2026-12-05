@@ -54,11 +54,13 @@ def cut_video_clip(
         out_path = Path(tmpdir) / "clip.mp4"
         in_path.write_bytes(video_bytes)
 
-        cmd = [ffmpeg_bin, "-y", "-ss", f"{s:.3f}", "-i", str(in_path)]
+        cmd = [ffmpeg_bin, "-y", "-i", str(in_path), "-ss", f"{s:.3f}"]
         if e is not None:
             cmd.extend(["-t", f"{(e - s):.3f}"])
         cmd.extend(
             [
+                "-vf",
+                "scale=trunc(iw/2)*2:trunc(ih/2)*2",
                 "-c:v",
                 "libx264",
                 "-preset",
