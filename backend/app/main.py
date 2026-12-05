@@ -170,8 +170,32 @@ def sample_lesson() -> LessonRecord:
 @app.post("/api/sample-lesson/ask", response_model=LearnerQuestionResponse)
 def sample_lesson_ask(payload: LearnerQuestionRequest) -> LearnerQuestionResponse:
     """Grounded deterministic lookup for the public read-only sample lesson."""
-    lesson = get_sample_lesson()
     q = payload.question.lower()
+    uncovered_terms = (
+        "temperature",
+        "celsius",
+        "fahrenheit",
+        "degrees",
+        "steam",
+        "interfacing",
+        "fusible",
+        "machine",
+        "wash",
+        "glue",
+        "dye",
+        "price",
+        "cost",
+        "millimetre",
+        "mm stitch",
+    )
+    if any(u in q for u in uncovered_terms):
+        return LearnerQuestionResponse(
+            answer="That wasn't covered in this lesson.",
+            covered=False,
+            cited_step_ids=[],
+            cited_source_ids=[],
+            model_id="sample-grounded-index",
+        )
     if any(k in q for k in ("tight", "tension", "pucker", "stitch", "seam")):
         return LearnerQuestionResponse(
             answer=(
@@ -802,12 +826,13 @@ def poll_video_job(
                 job.error_message = err
             else:
                 video_bytes = inline_bytes
+                intermediate_key = None
                 if video_bytes is None and video_gcs_uri and video_gcs_uri.startswith("gs://"):
                     # Fetch from our private bucket URI before marking complete
                     prefix = f"gs://{settings.gcs_bucket_name}/"
                     if video_gcs_uri.startswith(prefix):
-                        key = video_gcs_uri[len(prefix) :]
-                        video_bytes = store.get_media_bytes(key)
+                        intermediate_key = video_gcs_uri[len(prefix) :]
+                        video_bytes = store.get_media_bytes(intermediate_key)
 
                 if video_bytes is None:
                     job.status = "failed"
@@ -816,6 +841,8 @@ def poll_video_job(
                     asset_id = str(uuid.uuid4())
                     storage_key = f"lessons/{lesson.id}/generated_video/{asset_id}.mp4"
                     gcs_uri = store.put_media_bytes(storage_key, video_bytes, "video/mp4")
+                    if intermediate_key and intermediate_key != storage_key:
+                        store.delete_media_object(intermediate_key)
                     lesson.visual_assets = [
                         v for v in lesson.visual_assets if v.kind != "generated_video"
                     ]

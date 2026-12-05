@@ -366,8 +366,10 @@ Instructions:
 
         operation = client.models.generate_videos(
             model=self.settings.video_model,
-            prompt=prompt,
-            image=types.Image(image_bytes=illustration_bytes, mime_type=illustration_mime),
+            source=types.GenerateVideosSource(
+                prompt=prompt,
+                image=types.Image(image_bytes=illustration_bytes, mime_type=illustration_mime),
+            ),
             config=config,
         )
         if not operation.name:

@@ -342,3 +342,51 @@ def test_full_author_flow_idempotency_ownership_share_delete(test_env):
     assert deleted.status_code == 200
     assert deleted.json()["deleted"] is True
     assert owner.get(f"/api/lessons/{lid}").status_code == 404
+
+
+def test_cancel_video_job_discloses_provider_limitation(test_env):
+    owner = TestClient(main_module.app)
+    owner.post("/api/auth/unlock", json={"access_code": "test-secret-code"})
+    created = owner.post(
+        "/api/lessons",
+        json={
+            "teacher_name": "Tailor",
+            "learner_name": "Learner",
+            "skill_title": "Hemming",
+            "consent_given": True,
+        },
+    ).json()
+    lid = created["id"]
+    owner.post(
+        f"/api/lessons/{lid}/media",
+        data={"kind": "audio", "duration_sec": "1.0"},
+        files={"file": ("voice.wav", make_wav_bytes(1.0), "audio/wav")},
+    )
+    owner.post(f"/api/lessons/{lid}/analyze")
+    owner.post(f"/api/lessons/{lid}/illustration")
+    owner.put(
+        f"/api/lessons/{lid}/review",
+        json={"illustration_approved": True, "mark_approved": True},
+    )
+    job = owner.post(f"/api/lessons/{lid}/video", json={"idempotency_key": "cancel-key-001"}).json()
+    cancelled = owner.post(f"/api/lessons/{lid}/video/{job['job_id']}/cancel")
+    assert cancelled.status_code == 200
+    assert cancelled.json()["status"] == "cancelled"
+    assert "not guaranteed to stop" in cancelled.json()["cancel_disclosed_note"]
+
+
+def test_ambiguous_fixture_qa_refuses_absent_detail(test_env):
+    import json
+
+    fixture = json.loads(
+        (Path(__file__).parent / "fixtures" / "ambiguous_pouch_example.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    client = TestClient(main_module.app)
+    res = client.post(
+        "/api/sample-lesson/ask", json={"question": fixture["unanswered_question_check"]}
+    )
+    assert res.status_code == 200
+    assert res.json()["covered"] is False
+    assert res.json()["answer"] == fixture["expected_qa_behavior"]

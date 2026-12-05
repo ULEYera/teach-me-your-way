@@ -4,6 +4,21 @@
 
 Teach Me Your Way helps an experienced practitioner pass a practical craft or skill to someone they care about—preserving their spoken phrasing, reasoning, visual references, and practical tips in a calm workshop notebook.
 
+- **Live Demo (Cloud Run, `asia-southeast1`)**: https://teach-me-your-way-483980111929.asia-southeast1.run.app
+- **Public Sample Lesson**: Immediately available on the landing view (*Hand-Stitched Keepsake Fabric Pouch*, explicitly labelled illustrative).
+- **Author Studio**: Protected by a server-validated demo access code (`HttpOnly` HMAC-signed session cookie; code kept out of source/README/git).
+- **Documentation**: [Three-Minute Demo Script](docs/DEMO_SCRIPT.md) | [MIT License](LICENSE)
+
+## Verified Google Cloud Models & Regions
+
+| Modality | Model ID | Endpoint Location | Notes |
+|---|---|---|---|
+| Speech to Text | `gemini-4-hydrogen` | `global` | Preserves phrasing, flags unclear words, editable approximate timestamps |
+| Computer Vision | `gemini-4-hydrogen` | `global` | Tool/object extraction and visual-to-step linking with confirmation state |
+| Structured Lesson & Grounded Q&A | `gemini-4-hydrogen` | `global` | Structured JSON output (`ThinkingLevel.MEDIUM`/`LOW`); refuses ungrounded answers |
+| Image Generation | `gemini-nano-banana-2.1` | `global` | Workshop story-map illustration (`IMAGE` modality; HTML stage labels) |
+| Video Generation | `veo-3.1-fast-generate-001` | `us-central1` | Async 720p 4s image-to-video LRO, muted by default, labelled *"AI-generated illustration in motion"* |
+
 ## Architecture
 
 ```mermaid
@@ -51,3 +66,12 @@ flowchart LR
 
 ## Data Processing Notice
 Even when Cloud Run is deployed in `asia-southeast1`, Google model inference runs in model-supported endpoints (`global` for Gemini 4 Hydrogen and Nano Banana 2.1; `us-central1` for Veo 3.1 Fast).
+
+## Resource Cleanup (After Event / Evaluation)
+To remove deployed project-scoped resources on `justbuildlah26sin-6746`:
+```powershell
+gcloud run services delete teach-me-your-way --region asia-southeast1 --project justbuildlah26sin-6746
+gcloud storage rm -r gs://justbuildlah26sin-6746-tmyw-media
+```
+Firestore documents can be deleted directly from the Cloud Console or via `DELETE /api/lessons/{id}` for each lesson.
+
