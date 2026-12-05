@@ -126,7 +126,8 @@ export function LearnerView({
     : lesson.audio_assets[0];
 
   return (
-    <div aria-label="Learner lesson experience">
+    <div className="learner-with-rag" aria-label="Learner lesson experience">
+      <div className="learner-main-col">
       {lesson.is_sample && (
         <div className="banner banner-warn" role="note">
           <AlertCircle size={18} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
@@ -555,14 +556,6 @@ export function LearnerView({
         )}
       </section>
 
-      {/* RAG Chatbot linked directly to lesson steps & video snippets */}
-      <LessonRagChat
-        lesson={lesson}
-        offlineFallback={offlineFallback}
-        onJumpToStep={handleJumpToStep}
-        onAnnounce={onAnnounce}
-      />
-
       {/* Tools & Materials Reference */}
       <section className="card" aria-labelledby="tools-heading">
         <h3 id="tools-heading" style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -582,6 +575,17 @@ export function LearnerView({
           </ul>
         )}
       </section>
+      </div>
+
+      {/* Pinned Right Sidebar: Lesson RAG AI Assistant */}
+      <aside className="rag-sidebar no-print" aria-label="Lesson AI Assistant sidebar">
+        <LessonRagChat
+          lesson={lesson}
+          offlineFallback={offlineFallback}
+          onJumpToStep={handleJumpToStep}
+          onAnnounce={onAnnounce}
+        />
+      </aside>
     </div>
   );
 }
