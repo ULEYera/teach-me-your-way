@@ -4,10 +4,13 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  ExternalLink,
   HelpCircle,
   Lightbulb,
+  RotateCcw,
   Sparkles,
   UserCheck,
+  Video,
   Volume2,
   Wrench,
 } from "lucide-react";
@@ -40,6 +43,7 @@ export function LearnerView({
   onAnnounce,
 }: LearnerViewProps) {
   const [showTranscript, setShowTranscript] = useState(false);
+  const [snippetNonce, setSnippetNonce] = useState(0);
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
   const [qaResult, setQaResult] = useState<LearnerQuestionResponse | null>(null);
@@ -97,7 +101,7 @@ export function LearnerView({
     setQaError(null);
     try {
       let res: LearnerQuestionResponse;
-      if (offlineFallback && lesson.is_sample) {
+      if (lesson.id === "demo-cacio-e-pepe-youtube" || (offlineFallback && lesson.is_sample)) {
         res = answerSampleLocally(trimmed);
       } else if (lesson.is_sample) {
         res = await api.askSampleLesson(trimmed);
@@ -323,6 +327,78 @@ export function LearnerView({
 
             <p style={{ fontSize: "1.02rem" }}>{currentStep.explanation}</p>
 
+            {/* Step-specific YouTube Video Snippet Player */}
+            {lesson.youtube_video_id && (
+              <div className="card-subtle" style={{ marginTop: 18, marginBottom: 18 }}>
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 10,
+                    marginBottom: 12,
+                  }}
+                >
+                  <strong style={{ display: "inline-flex", alignItems: "center", gap: 7 }}>
+                    <Video size={18} aria-hidden="true" />
+                    Video snippet for Step {currentStep.order}
+                    {currentStep.start_sec !== null && currentStep.start_sec !== undefined && (
+                      <span className="badge mono">
+                        {formatSec(currentStep.start_sec)}
+                        {currentStep.end_sec !== null && currentStep.end_sec !== undefined
+                          ? ` – ${formatSec(currentStep.end_sec)}`
+                          : ""}
+                      </span>
+                    )}
+                  </strong>
+                  <div className="btn-row no-print">
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => {
+                        setSnippetNonce((n) => n + 1);
+                        onAnnounce(`Reset video snippet for step ${currentStep.order}.`);
+                      }}
+                    >
+                      <RotateCcw size={15} aria-hidden="true" />
+                      Replay snippet
+                    </button>
+                    {lesson.youtube_source_url && (
+                      <a
+                        href={`${lesson.youtube_source_url}&t=${Math.floor(
+                          currentStep.start_sec ?? 0
+                        )}s`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="btn btn-secondary"
+                      >
+                        <ExternalLink size={15} aria-hidden="true" />
+                        YouTube
+                      </a>
+                    )}
+                  </div>
+                </div>
+
+                <div className="video-embed-wrap">
+                  <iframe
+                    key={`${lesson.youtube_video_id}-${currentStep.id}-${snippetNonce}`}
+                    src={`https://www.youtube.com/embed/${encodeURIComponent(
+                      lesson.youtube_video_id
+                    )}?start=${Math.floor(currentStep.start_sec ?? 0)}${
+                      currentStep.end_sec !== null && currentStep.end_sec !== undefined
+                        ? `&end=${Math.floor(currentStep.end_sec)}`
+                        : ""
+                    }&rel=0&modestbranding=1`}
+                    title={`Step ${currentStep.order} video snippet: ${currentStep.title}`}
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                    allowFullScreen
+                    className="video-embed-iframe"
+                  />
+                </div>
+              </div>
+            )}
+
             {/* GitBook pale-blue Hint Block for Practical Tip */}
             {currentStep.practical_tip && (
               <div className="hint-box">
@@ -513,23 +589,23 @@ export function LearnerView({
                 type="button"
                 className="chip-btn"
                 onClick={() => {
-                  const q = "What does 'not too tight' mean?";
+                  const q = "How do I stop the cheese from clumping?";
                   setQuestion(q);
                   void runAsk(q);
                 }}
               >
-                &ldquo;Not too tight&rdquo;?
+                Stop cheese clumping?
               </button>
               <button
                 type="button"
                 className="chip-btn"
                 onClick={() => {
-                  const q = "Can I wash this in a machine?";
+                  const q = "Can I add heavy cream or butter?";
                   setQuestion(q);
                   void runAsk(q);
                 }}
               >
-                Machine wash? (uncovered)
+                Add cream/butter? (uncovered)
               </button>
             </div>
           )}

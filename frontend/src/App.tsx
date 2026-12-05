@@ -82,13 +82,9 @@ export function App() {
         return;
       }
 
-      try {
-        const sample = await api.getSampleLesson();
-        setActiveLesson(sample);
-        setStepIdx(0);
-      } catch {
-        setActiveLesson(FALLBACK_SAMPLE_LESSON);
-      }
+      // Always load the Cacio e Pepe video-snippet demo lesson as the default sample
+      setActiveLesson(FALLBACK_SAMPLE_LESSON);
+      setStepIdx(0);
     };
 
     void init();
@@ -99,15 +95,8 @@ export function App() {
     setShareError(null);
     setMode("learner");
     setStepIdx(0);
-    try {
-      const sample = await api.getSampleLesson();
-      setActiveLesson(sample);
-      setOfflineFallback(false);
-    } catch {
-      setActiveLesson(FALLBACK_SAMPLE_LESSON);
-      setOfflineFallback(true);
-    }
-    announce("Opened illustrative sample lesson.");
+    setActiveLesson(FALLBACK_SAMPLE_LESSON);
+    announce("Opened Cacio e Pepe video-snippet demo lesson.");
   };
 
   const handleExportJson = () => {

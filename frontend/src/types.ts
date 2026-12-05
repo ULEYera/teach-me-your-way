@@ -165,6 +165,8 @@ export interface LessonRecord {
   updated_at: string;
   approved_at?: string | null;
   read_only_share?: boolean;
+  youtube_video_id?: string | null;
+  youtube_source_url?: string | null;
 }
 
 export interface LearnerQuestionResponse {

@@ -35,7 +35,7 @@ const STAGE_TABS = [
     badge: "Speech to Text · gemini-3.5-transcribe",
     title: "Preserves their exact phrasing, not generic AI prose",
     quote:
-      "“Leave a full centimetre seam allowance—not too tight to the edge, or the weave will fray when you turn it right-side out.”",
+      "“Turn the burner completely off before adding finely grated Pecorino Romano—high direct heat causes the cheese to seize and clump.”",
     detail:
       "Produces an editable transcript with approximate timestamps and flags unclear phrases like “not too tight” for the teacher to clarify.",
   },
@@ -47,7 +47,7 @@ const STAGE_TABS = [
     badge: "Computer Vision · gemini-4-hydrogen",
     title: "Links real workspace photos to tools and steps",
     quote:
-      "Clarification prompt: “You said ‘not too tight.’ What should the learner look for?”",
+      "Clarification prompt: “You said ‘off the heat.’ How hot should the pan be when the cheese goes in?”",
     detail:
       "Extracts tools (shears, chalk, ruler) from uploaded photos or screen/video recordings, and asks the teacher to confirm uncertain links before approving.",
   },
@@ -58,7 +58,7 @@ const STAGE_TABS = [
     icon: ImageIcon,
     badge: "Image Generation · gemini-nano-banana-2.1",
     title: "Generates a lesson-specific visual story map",
-    quote: "1. Press & Chalk 1 cm  →  2. Even Backstitch  →  3. Clip Corners & Turn",
+    quote: "1. Boil & Finely Grate  →  2. Toast Pepper  →  3. Heat Off & Toss  →  4. Glossy Emulsion",
     detail:
       "Creates a calm workshop illustration reviewed by the teacher—and renders all key labels as accessible HTML outside the image for screen readers.",
   },
@@ -227,7 +227,7 @@ export function HomeLanding({
                   <span />
                 </div>
                 <span className="mono" style={{ color: "var(--muted-ink)" }}>
-                  ILLUSTRATIVE STORY · HAND-STITCHED KEEPSAKE FABRIC POUCH
+                  DEMO COURSE · AUTHENTIC CACIO E PEPE (VIDEO SNIPPETS PER STEP)
                 </span>
                 <span className="badge badge-author">Teacher Approved</span>
               </div>
@@ -277,11 +277,11 @@ export function HomeLanding({
                       TRY IT LIVE
                     </span>
                     <h3 style={{ marginTop: 6, marginBottom: 8 }}>
-                      Walk through the full 3-step keepsake pouch lesson
+                      Walk through the 4-step Cacio e Pepe video course
                     </h3>
                     <p className="field-hint" style={{ marginTop: 0, marginBottom: 18 }}>
-                      Test keyboard step navigation, captions, and grounded Q&amp;A connected to
-                      the live Cloud Run backend.
+                      Each step plays its own timestamped YouTube video snippet, paired with
+                      keyboard navigation, practical tips, and grounded Q&amp;A.
                     </p>
                     <button
                       type="button"
