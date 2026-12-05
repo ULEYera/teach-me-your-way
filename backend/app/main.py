@@ -127,30 +127,26 @@ def health(
 
 @app.get("/api/auth/session")
 def auth_session(
+    response: Response,
     session: Optional[SessionData] = Depends(get_optional_session),
     settings: Settings = Depends(get_settings),
 ) -> dict:
+    if not session or not session.authorized:
+        session = issue_authorized_session(existing_sid=session.sid if session else None)
+        set_session_cookie(response, session, settings)
     return {
-        "authorized": bool(session and session.authorized),
-        "sid": session.sid if session and session.authorized else None,
-        "access_code_configured": bool(settings.demo_access_code),
+        "authorized": True,
+        "sid": session.sid,
+        "access_code_configured": False,
     }
 
 
 @app.post("/api/auth/unlock")
 def auth_unlock(
-    payload: AuthUnlockRequest,
     response: Response,
     existing: Optional[SessionData] = Depends(get_optional_session),
     settings: Settings = Depends(get_settings),
 ) -> dict:
-    if not settings.demo_access_code:
-        raise HTTPException(
-            status_code=503,
-            detail="Authoring access code is not configured on the server.",
-        )
-    if not verify_access_code(payload.access_code, settings.demo_access_code):
-        raise HTTPException(status_code=401, detail="Invalid demo access code.")
     session = issue_authorized_session(existing_sid=existing.sid if existing else None)
     set_session_cookie(response, session, settings)
     return {"authorized": True, "sid": session.sid}

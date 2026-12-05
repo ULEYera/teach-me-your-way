@@ -31,7 +31,6 @@ export function App() {
 
   const [announcement, setAnnouncement] = useState("");
   const [health, setHealth] = useState<HealthInfo | null>(null);
-  const [authorized, setAuthorized] = useState(false);
 
   const [activeLesson, setActiveLesson] = useState<LessonRecord>(FALLBACK_SAMPLE_LESSON);
   const [shareToken, setShareToken] = useState<string | null>(null);
@@ -56,9 +55,8 @@ export function App() {
 
     const init = async () => {
       try {
-        const [h, s] = await Promise.all([api.health(), api.getSession()]);
+        const [h] = await Promise.all([api.health(), api.getSession()]);
         setHealth(h);
-        setAuthorized(s.authorized);
         setOfflineFallback(false);
       } catch {
         setOfflineFallback(true);
@@ -321,9 +319,7 @@ export function App() {
                 />
               ) : (
                 <TeacherStudio
-                  authorized={authorized}
                   health={health}
-                  onUnlocked={() => setAuthorized(true)}
                   onOpenLearnerPreview={(lesson) => {
                     setShareToken(null);
                     setActiveLesson(lesson);

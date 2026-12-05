@@ -1044,6 +1044,103 @@ html[data-contrast="high"] .landing-hero-centered {
   border: 0;
 }
 
+.step-video-player {
+  display: block;
+  width: 100%;
+  max-height: 460px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: #000000;
+}
+
+/* Lesson RAG Chatbot */
+.rag-log {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-subtle);
+  margin-bottom: 14px;
+}
+
+.rag-msg {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  max-width: 92%;
+}
+
+.rag-msg-assistant {
+  align-self: flex-start;
+  background: var(--sheet);
+}
+
+.rag-msg-user {
+  align-self: flex-end;
+  background: var(--hint-fill);
+  border-color: var(--hint-border);
+}
+
+.rag-msg-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--muted-ink);
+  margin-bottom: 4px;
+}
+
+.rag-msg-text {
+  margin: 0;
+  white-space: pre-line;
+  font-size: 0.94rem;
+}
+
+.rag-citations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.rag-cite-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 4px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--hint-border);
+  background: var(--hint-fill);
+  color: var(--primary-hover);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rag-cite-btn:hover {
+  background: var(--primary);
+  color: #ffffff;
+  border-color: var(--primary);
+}
+
+.rag-form {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.rag-form .input {
+  flex: 1;
+}
+
 .label-chips {
   display: flex;
   flex-wrap: wrap;

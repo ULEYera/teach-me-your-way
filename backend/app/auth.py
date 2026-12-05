@@ -99,11 +99,12 @@ def get_optional_session(
 
 
 def require_author_session(
+    response: Response,
     session: Optional[SessionData] = Depends(get_optional_session),
+    settings: Settings = Depends(get_settings),
 ) -> SessionData:
-    if not session or not session.authorized:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authoring session required. Enter the demo access code to unlock authoring.",
-        )
-    return session
+    if session and session.authorized:
+        return session
+    new_session = issue_authorized_session(existing_sid=session.sid if session else None)
+    set_session_cookie(response, new_session, settings)
+    return new_session

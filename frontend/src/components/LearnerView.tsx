@@ -1,11 +1,9 @@
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
-  CheckCircle2,
   ExternalLink,
-  HelpCircle,
   Lightbulb,
   RotateCcw,
   Sparkles,
@@ -15,8 +13,8 @@ import {
   Wrench,
 } from "lucide-react";
 import { api } from "../api";
-import { answerSampleLocally } from "../demoFallback";
-import { LearnerQuestionResponse, LessonRecord, MediaAsset } from "../types";
+import { LessonRecord, MediaAsset } from "../types";
+import { LessonRagChat } from "./LessonRagChat";
 
 interface LearnerViewProps {
   lesson: LessonRecord;
@@ -44,19 +42,12 @@ export function LearnerView({
 }: LearnerViewProps) {
   const [showTranscript, setShowTranscript] = useState(false);
   const [snippetNonce, setSnippetNonce] = useState(0);
-  const [question, setQuestion] = useState("");
-  const [asking, setAsking] = useState(false);
-  const [qaResult, setQaResult] = useState<LearnerQuestionResponse | null>(null);
-  const [qaError, setQaError] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const stepVideoRef = useRef<HTMLVideoElement | null>(null);
+  const stepSectionRef = useRef<HTMLElement | null>(null);
 
   const steps = [...lesson.steps].sort((a, b) => a.order - b.order);
   const currentStep = steps[stepIdx] ?? null;
-
-  useEffect(() => {
-    setQaResult(null);
-    setQaError(null);
-  }, [lesson.id]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -94,36 +85,21 @@ export function LearnerView({
     });
   };
 
-  const runAsk = async (queryText: string) => {
-    const trimmed = queryText.trim();
-    if (!trimmed) return;
-    setAsking(true);
-    setQaError(null);
-    try {
-      let res: LearnerQuestionResponse;
-      if (lesson.id === "demo-cacio-e-pepe-youtube" || (offlineFallback && lesson.is_sample)) {
-        res = answerSampleLocally(trimmed);
-      } else if (lesson.is_sample) {
-        res = await api.askSampleLesson(trimmed);
-      } else {
-        res = await api.askLesson(lesson.id, trimmed);
-      }
-      setQaResult(res);
-      onAnnounce(res.covered ? "Answer found in lesson." : "Not covered in this lesson.");
-    } catch (err) {
-      if (lesson.is_sample) {
-        setQaResult(answerSampleLocally(trimmed));
-      } else {
-        setQaError(err instanceof Error ? err.message : "Could not answer question.");
-      }
-    } finally {
-      setAsking(false);
+  const replayStepVideo = () => {
+    if (stepVideoRef.current) {
+      stepVideoRef.current.currentTime = 0;
+      void stepVideoRef.current.play().catch(() => null);
+    } else {
+      setSnippetNonce((n) => n + 1);
+    }
+    if (currentStep) {
+      onAnnounce(`Replaying video snippet for step ${currentStep.order}.`);
     }
   };
 
-  const handleAsk = async (e: FormEvent) => {
-    e.preventDefault();
-    await runAsk(question);
+  const handleJumpToStep = (targetIndex: number) => {
+    onSelectStep(targetIndex);
+    stepSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   const stepAudio = currentStep
@@ -136,12 +112,9 @@ export function LearnerView({
         <div className="banner banner-warn" role="note">
           <AlertCircle size={18} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
           <div>
-            <strong>Illustrative sample lesson:</strong>{" "}
+            <strong>Illustrative demo lesson:</strong>{" "}
             {lesson.sample_disclosure ||
               "For evaluation only. No real person's private media is used here."}
-            {offlineFallback && (
-              <span> (Local preview mode — connect FastAPI backend for live Google models.)</span>
-            )}
           </div>
         </div>
       )}
@@ -156,7 +129,7 @@ export function LearnerView({
         </div>
       )}
 
-      {/* Document Title & Intro (Slite / GitBook editorial header) */}
+      {/* Editorial Lesson Header */}
       <header style={{ marginBottom: 16 }}>
         <h2 style={{ marginBottom: 8 }}>{lesson.skill_title}</h2>
         {lesson.personal_intro && (
@@ -166,7 +139,7 @@ export function LearnerView({
         )}
       </header>
 
-      {/* GitBook-style 2x2 Key-Value Overview Grid */}
+      {/* 2x2 Key-Value Overview Grid */}
       <section className="meta-grid" aria-label="Lesson summary metadata">
         <div className="meta-cell">
           <div className="meta-label">Teacher</div>
@@ -194,7 +167,7 @@ export function LearnerView({
         </div>
       </section>
 
-      {/* Visual Story Map & Veo Invitation (when media exists or errored) */}
+      {/* Visual Story Map & Veo Invitation (when generated assets exist) */}
       {(lesson.illustration.status !== "none" || lesson.video_job) && (
         <section className="card" aria-labelledby="visual-invitation-heading">
           <div
@@ -281,7 +254,7 @@ export function LearnerView({
       )}
 
       {/* Active Step Document Card */}
-      <section className="card" aria-labelledby="steps-heading">
+      <section ref={stepSectionRef} className="card" aria-labelledby="steps-heading">
         {currentStep ? (
           <article aria-labelledby={`step-title-${currentStep.id}`}>
             <div
@@ -327,8 +300,8 @@ export function LearnerView({
 
             <p style={{ fontSize: "1.02rem" }}>{currentStep.explanation}</p>
 
-            {/* Step-specific YouTube Video Snippet Player */}
-            {lesson.youtube_video_id && (
+            {/* Cut MP4 Video Snippet (primary) or YouTube Embed Fallback */}
+            {(currentStep.video_clip_url || lesson.youtube_video_id) && (
               <div className="card-subtle" style={{ marginTop: 18, marginBottom: 18 }}>
                 <div
                   style={{
@@ -342,7 +315,7 @@ export function LearnerView({
                 >
                   <strong style={{ display: "inline-flex", alignItems: "center", gap: 7 }}>
                     <Video size={18} aria-hidden="true" />
-                    Video snippet for Step {currentStep.order}
+                    Cut video snippet — Step {currentStep.order}
                     {currentStep.start_sec !== null && currentStep.start_sec !== undefined && (
                       <span className="badge mono">
                         {formatSec(currentStep.start_sec)}
@@ -356,13 +329,10 @@ export function LearnerView({
                     <button
                       type="button"
                       className="btn btn-secondary"
-                      onClick={() => {
-                        setSnippetNonce((n) => n + 1);
-                        onAnnounce(`Reset video snippet for step ${currentStep.order}.`);
-                      }}
+                      onClick={replayStepVideo}
                     >
                       <RotateCcw size={15} aria-hidden="true" />
-                      Replay snippet
+                      Replay clip
                     </button>
                     {lesson.youtube_source_url && (
                       <a
@@ -374,32 +344,45 @@ export function LearnerView({
                         className="btn btn-secondary"
                       >
                         <ExternalLink size={15} aria-hidden="true" />
-                        YouTube
+                        Source Video
                       </a>
                     )}
                   </div>
                 </div>
 
-                <div className="video-embed-wrap">
-                  <iframe
-                    key={`${lesson.youtube_video_id}-${currentStep.id}-${snippetNonce}`}
-                    src={`https://www.youtube.com/embed/${encodeURIComponent(
-                      lesson.youtube_video_id
-                    )}?start=${Math.floor(currentStep.start_sec ?? 0)}${
-                      currentStep.end_sec !== null && currentStep.end_sec !== undefined
-                        ? `&end=${Math.floor(currentStep.end_sec)}`
-                        : ""
-                    }&rel=0&modestbranding=1`}
-                    title={`Step ${currentStep.order} video snippet: ${currentStep.title}`}
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                    allowFullScreen
-                    className="video-embed-iframe"
+                {currentStep.video_clip_url ? (
+                  <video
+                    ref={stepVideoRef}
+                    key={currentStep.video_clip_url}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    className="step-video-player"
+                    src={currentStep.video_clip_url}
+                    aria-label={`Step ${currentStep.order} video snippet: ${currentStep.title}`}
                   />
-                </div>
+                ) : lesson.youtube_video_id ? (
+                  <div className="video-embed-wrap">
+                    <iframe
+                      key={`${lesson.youtube_video_id}-${currentStep.id}-${snippetNonce}`}
+                      src={`https://www.youtube.com/embed/${encodeURIComponent(
+                        lesson.youtube_video_id
+                      )}?start=${Math.floor(currentStep.start_sec ?? 0)}${
+                        currentStep.end_sec !== null && currentStep.end_sec !== undefined
+                          ? `&end=${Math.floor(currentStep.end_sec)}`
+                          : ""
+                      }&rel=0&modestbranding=1`}
+                      title={`Step ${currentStep.order} video snippet: ${currentStep.title}`}
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                      allowFullScreen
+                      className="video-embed-iframe"
+                    />
+                  </div>
+                ) : null}
               </div>
             )}
 
-            {/* GitBook pale-blue Hint Block for Practical Tip */}
+            {/* Practical Tip Hint Block */}
             {currentStep.practical_tip && (
               <div className="hint-box">
                 <div className="hint-title">
@@ -410,7 +393,7 @@ export function LearnerView({
               </div>
             )}
 
-            {/* Hear it in their words */}
+            {/* Hear it in their words / Transcript */}
             <div className="card-subtle" style={{ marginTop: 16 }}>
               <div
                 style={{
@@ -423,9 +406,9 @@ export function LearnerView({
               >
                 <strong style={{ display: "inline-flex", alignItems: "center", gap: 7 }}>
                   <Volume2 size={18} aria-hidden="true" />
-                  Hear it in their words
+                  Transcript &amp; original voice
                 </strong>
-                {stepAudio ? (
+                {stepAudio && (
                   <button
                     type="button"
                     className="btn btn-secondary"
@@ -433,10 +416,6 @@ export function LearnerView({
                   >
                     Play from {formatSec(currentStep.start_sec ?? 0) || "0:00"}
                   </button>
-                ) : (
-                  <span className="field-hint" style={{ margin: 0 }}>
-                    No audio attached to this illustrative sample
-                  </span>
                 )}
               </div>
 
@@ -451,7 +430,7 @@ export function LearnerView({
               )}
 
               {lesson.transcript.segments.length > 0 && (
-                <div style={{ marginTop: 12 }}>
+                <div style={{ marginTop: 10 }}>
                   <button
                     type="button"
                     className="btn btn-secondary"
@@ -552,117 +531,33 @@ export function LearnerView({
         )}
       </section>
 
-      {/* Bottom 2-Column: Tools Detail + Grounded Q&A */}
-      <div className="grid-2">
-        <section className="card" aria-labelledby="tools-heading">
-          <h3 id="tools-heading" style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <Wrench size={17} aria-hidden="true" />
-            Tools &amp; materials
-          </h3>
-          {lesson.tools.length === 0 ? (
-            <p style={{ color: "var(--muted-ink)" }}>No tools listed.</p>
-          ) : (
-            <ul style={{ paddingLeft: 18, margin: 0 }}>
-              {lesson.tools.map((t) => (
-                <li key={t.id} style={{ marginBottom: 10 }}>
-                  <strong>{t.name}</strong>
-                  {t.note ? ` — ${t.note}` : ""}
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+      {/* RAG Chatbot linked directly to lesson steps & video snippets */}
+      <LessonRagChat
+        lesson={lesson}
+        offlineFallback={offlineFallback}
+        onJumpToStep={handleJumpToStep}
+        onAnnounce={onAnnounce}
+      />
 
-        <section className="card no-print" aria-labelledby="qa-heading">
-          <h3 id="qa-heading" style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <HelpCircle size={17} aria-hidden="true" />
-            Ask about this lesson
-          </h3>
-          <p className="field-hint" style={{ marginTop: 0, marginBottom: 12 }}>
-            Uses only approved lesson material. Anything absent replies &ldquo;That wasn&apos;t
-            covered in this lesson.&rdquo;
-          </p>
-
-          {lesson.is_sample && (
-            <div className="btn-row" style={{ marginBottom: 12 }}>
-              <button
-                type="button"
-                className="chip-btn"
-                onClick={() => {
-                  const q = "How do I stop the cheese from clumping?";
-                  setQuestion(q);
-                  void runAsk(q);
-                }}
-              >
-                Stop cheese clumping?
-              </button>
-              <button
-                type="button"
-                className="chip-btn"
-                onClick={() => {
-                  const q = "Can I add heavy cream or butter?";
-                  setQuestion(q);
-                  void runAsk(q);
-                }}
-              >
-                Add cream/butter? (uncovered)
-              </button>
-            </div>
-          )}
-
-          <form onSubmit={handleAsk}>
-            <div className="field-group">
-              <label htmlFor="learner-question" className="field-label">
-                Your question
-              </label>
-              <input
-                id="learner-question"
-                className="input"
-                type="text"
-                placeholder="Ask a question about these steps..."
-                value={question}
-                onChange={(e) => setQuestion(e.target.value)}
-              />
-            </div>
-            <button
-              type="submit"
-              className="btn btn-primary"
-              disabled={asking || !question.trim()}
-            >
-              {asking ? "Checking lesson..." : "Ask lesson"}
-            </button>
-          </form>
-
-          {qaError && (
-            <div className="banner banner-error" role="alert" style={{ marginTop: 14 }}>
-              {qaError}
-            </div>
-          )}
-
-          {qaResult && (
-            <div
-              className={`banner ${qaResult.covered ? "banner-success" : "banner-warn"}`}
-              role="status"
-              aria-live="polite"
-              style={{ marginTop: 14 }}
-            >
-              <CheckCircle2
-                size={18}
-                aria-hidden="true"
-                style={{ flexShrink: 0, marginTop: 2 }}
-              />
-              <div>
-                <p style={{ margin: 0 }}>{qaResult.answer}</p>
-                {qaResult.cited_step_ids.length > 0 && (
-                  <p className="field-hint" style={{ margin: "6px 0 0" }}>
-                    Cited steps: {qaResult.cited_step_ids.join(", ")}
-                  </p>
-                )}
-              </div>
-            </div>
-          )}
-        </section>
-      </div>
+      {/* Tools & Materials Reference */}
+      <section className="card" aria-labelledby="tools-heading">
+        <h3 id="tools-heading" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <Wrench size={17} aria-hidden="true" />
+          Tools &amp; materials
+        </h3>
+        {lesson.tools.length === 0 ? (
+          <p style={{ color: "var(--muted-ink)" }}>No tools listed.</p>
+        ) : (
+          <ul style={{ paddingLeft: 18, margin: 0 }}>
+            {lesson.tools.map((t) => (
+              <li key={t.id} style={{ marginBottom: 10 }}>
+                <strong>{t.name}</strong>
+                {t.note ? ` — ${t.note}` : ""}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }

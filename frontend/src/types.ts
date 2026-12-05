@@ -56,6 +56,7 @@ export interface LessonStep {
   link_confidence: LinkConfidence;
   origin: OriginType;
   source_ids: string[];
+  video_clip_url?: string | null;
 }
 
 export interface ClarificationItem {

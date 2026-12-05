@@ -5,7 +5,6 @@ import {
   ArrowUp,
   CheckCircle2,
   Image as ImageIcon,
-  KeyRound,
   Link2,
   Loader2,
   Mic,
@@ -28,9 +27,7 @@ import {
 } from "../types";
 
 interface TeacherStudioProps {
-  authorized: boolean;
   health: HealthInfo | null;
-  onUnlocked: () => void;
   onOpenLearnerPreview: (lesson: LessonRecord) => void;
   onAnnounce: (msg: string) => void;
 }
@@ -61,14 +58,10 @@ function pickRecorderMime(): string {
 }
 
 export function TeacherStudio({
-  authorized,
   health,
-  onUnlocked,
   onOpenLearnerPreview,
   onAnnounce,
 }: TeacherStudioProps) {
-  const [accessCode, setAccessCode] = useState("");
-  const [unlocking, setUnlocking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -115,11 +108,9 @@ export function TeacherStudio({
   };
 
   useEffect(() => {
-    if (authorized) {
-      void loadLessons();
-    }
+    void loadLessons();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authorized]);
+  }, []);
 
   // Sync clarification drafts & share consent when active lesson changes
   useEffect(() => {
@@ -158,65 +149,6 @@ export function TeacherStudio({
 
     return () => window.clearInterval(id);
   }, [activeLesson, onAnnounce]);
-
-  const handleUnlock = async (e: FormEvent) => {
-    e.preventDefault();
-    setUnlocking(true);
-    setError(null);
-    try {
-      await api.unlock(accessCode.trim());
-      setAccessCode("");
-      onUnlocked();
-      onAnnounce("Teacher Studio unlocked.");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Invalid demo access code.");
-    } finally {
-      setUnlocking(false);
-    }
-  };
-
-  if (!authorized) {
-    return (
-      <section className="card" aria-labelledby="unlock-heading">
-        <h2 id="unlock-heading" style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <KeyRound size={22} aria-hidden="true" />
-          Teacher Authoring Access
-        </h2>
-        <p>
-          To prevent unauthorized paid media generation on a public URL, creating or editing
-          lessons requires the demo access code. The illustrative sample lesson remains open to
-          everyone without a code.
-        </p>
-
-        {error && (
-          <div className="banner banner-error" role="alert">
-            <AlertCircle size={18} aria-hidden="true" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        <form onSubmit={handleUnlock} style={{ maxWidth: 420 }}>
-          <div className="field-group">
-            <label htmlFor="demo-access-code" className="field-label">
-              Demo access code
-            </label>
-            <input
-              id="demo-access-code"
-              type="password"
-              className="input"
-              required
-              autoComplete="current-password"
-              value={accessCode}
-              onChange={(e) => setAccessCode(e.target.value)}
-            />
-          </div>
-          <button type="submit" className="btn btn-primary" disabled={unlocking}>
-            {unlocking ? "Verifying..." : "Unlock Teacher Studio"}
-          </button>
-        </form>
-      </section>
-    );
-  }
 
   const handleCreateLesson = async (e: FormEvent) => {
     e.preventDefault();
