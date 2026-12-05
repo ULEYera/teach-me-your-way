@@ -1587,13 +1587,22 @@ export function TeacherStudio({
                       startingVideo ||
                       currentJob?.status === "queued" ||
                       currentJob?.status === "running";
+                    const illustrationReady =
+                      activeLesson.illustration.status === "succeeded" &&
+                      !activeLesson.illustration.stale &&
+                      activeLesson.illustration.approved_by_teacher;
+                    const videoDisabled =
+                      busy ||
+                      videoRunning ||
+                      activeLesson.status !== "approved" ||
+                      !illustrationReady;
                     return (
                       <>
                         <div className="btn-row">
                           <button
                             type="button"
                             className="btn btn-primary"
-                            disabled={busy || videoRunning || activeLesson.status !== "approved"}
+                            disabled={videoDisabled}
                             onClick={handleStartVideo}
                           >
                             {videoRunning ? (
@@ -1619,6 +1628,20 @@ export function TeacherStudio({
                               </button>
                             )}
                         </div>
+
+                        {activeLesson.status !== "approved" ? (
+                          <p className="field-hint">Approve the lesson in Stage 3 first.</p>
+                        ) : activeLesson.illustration.status !== "succeeded" ||
+                          activeLesson.illustration.stale ? (
+                          <p className="field-hint">
+                            Generate and approve the Story Map Illustration first.
+                          </p>
+                        ) : !activeLesson.illustration.approved_by_teacher ? (
+                          <p className="field-hint">
+                            Click &ldquo;Approve Illustration&rdquo; before generating the motion
+                            clip.
+                          </p>
+                        ) : null}
 
                         {videoRunning && (
                           <div className="loading-panel" role="status" aria-live="polite">

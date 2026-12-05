@@ -830,7 +830,7 @@ def start_video_job(
     ):
         raise HTTPException(
             status_code=400,
-            detail="Generate and approve the lesson illustration for the current version before starting Veo.",
+            detail="Generate and approve the lesson illustration for the current version before generating the motion clip.",
         )
 
     if lesson.provenance.video_generations >= settings.max_video_generations_per_lesson:
@@ -889,7 +889,7 @@ def start_video_job(
         store.save_video_job(claimed_job)
     except Exception as exc:
         claimed_job.status = "failed"
-        claimed_job.error_message = f"Veo operation could not start: {exc}"
+        claimed_job.error_message = f"Motion clip generation could not start: {exc}"
         claimed_job.updated_at = utc_now_iso()
         store.save_video_job(claimed_job)
 
